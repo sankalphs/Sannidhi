@@ -98,26 +98,40 @@ test("admins build venues and the timetable that faculty start sessions from", a
   await venueForm.getByLabel("Name").fill("");
   await venueForm.getByLabel("Latitude").fill("");
 
-  // Schedule today (institution time), late enough to avoid fixture slots.
+  // Schedule today (institution time). The fixtures give Priya a slot around the
+  // current time, so book the end of the day that is furthest from now.
+  const now = new Date();
   const today = new Intl.DateTimeFormat("en-US", {
     timeZone: "Asia/Kolkata",
     weekday: "long",
-  }).format(new Date());
+  }).format(now);
+  const hourNow = Number(
+    new Intl.DateTimeFormat("en-US", {
+      timeZone: "Asia/Kolkata",
+      hour: "numeric",
+      hourCycle: "h23",
+    }).format(now),
+  );
+  const booking =
+    hourNow < 12
+      ? { starts: "22:00", ends: "23:00", clashStarts: "22:30", clashEnds: "23:30" }
+      : { starts: "06:00", ends: "07:00", clashStarts: "06:30", clashEnds: "07:30" };
+  const bookingLabel = `${booking.starts}–${booking.ends}`;
   const slotForm = admin.getByTestId("slot-form");
   await slotForm.getByLabel("Section").selectOption({ label: "MA201 - Section A" });
   await slotForm.getByLabel("Venue").selectOption({ label: venueName });
   await slotForm.getByLabel("Day").selectOption({ label: today });
-  await slotForm.getByLabel("Starts").fill("22:00");
-  await slotForm.getByLabel("Ends").fill("23:00");
+  await slotForm.getByLabel("Starts").fill(booking.starts);
+  await slotForm.getByLabel("Ends").fill(booking.ends);
   await slotForm.getByLabel("Faculty").selectOption({ label: "Priya Menon" });
   await slotForm.getByRole("button", { name: "Add to timetable" }).click();
-  await expect(admin.getByText("22:00–23:00")).toBeVisible();
+  await expect(admin.getByText(bookingLabel)).toBeVisible();
 
   // A double booking of the same room is refused.
   await slotForm.getByLabel("Section").selectOption({ label: "PH105 - Section A" });
   await slotForm.getByLabel("Faculty").selectOption({ label: "Unassigned" });
-  await slotForm.getByLabel("Starts").fill("22:30");
-  await slotForm.getByLabel("Ends").fill("23:30");
+  await slotForm.getByLabel("Starts").fill(booking.clashStarts);
+  await slotForm.getByLabel("Ends").fill(booking.clashEnds);
   await slotForm.getByRole("button", { name: "Add to timetable" }).click();
   await expect(timetable.getByRole("alert")).toContainText("already booked");
 
@@ -131,9 +145,11 @@ test("admins build venues and the timetable that faculty start sessions from", a
     "Remove this venue's timetable slots first",
   );
 
-  await admin.getByRole("button", { name: /^Remove MA201 - Section A on \w+ at 22:00$/ }).click();
+  await admin
+    .getByRole("button", { name: `Remove MA201 - Section A on ${today} at ${booking.starts}` })
+    .click();
   await admin.getByRole("button", { name: "Confirm remove" }).click();
-  await expect(admin.getByText("22:00–23:00")).toHaveCount(0);
+  await expect(admin.getByText(bookingLabel)).toHaveCount(0);
   await admin.getByRole("button", { name: `Delete ${venueName}` }).click();
   await admin.getByRole("button", { name: "Confirm delete" }).click();
   await expect(admin.getByRole("cell", { name: venueName, exact: true })).toHaveCount(0);
