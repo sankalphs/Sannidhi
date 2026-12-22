@@ -90,8 +90,8 @@ export type DemoState = {
 };
 
 export const DEMO_INSTITUTION_ID = "demo-institution";
-export const DEMO_FACULTY_ID = "demo-faculty";
-export const DEMO_ADMIN_ID = "demo-admin";
+const DEMO_FACULTY_ID = "demo-faculty";
+const DEMO_ADMIN_ID = "demo-admin";
 /** The student the visitor plays; the others are classmates the demo simulates. */
 export const DEMO_SELF_ID = "st-aarav";
 
@@ -150,7 +150,7 @@ const MAX_MANUAL_REASON = 1000;
 export type ScenarioId =
   "trusted" | "new_phone" | "outside" | "location_off" | "revoked_phone" | "replayed";
 
-export type CheckInScenario = {
+type CheckInScenario = {
   id: ScenarioId;
   label: string;
   detail: string;
@@ -186,7 +186,8 @@ export const CHECK_IN_SCENARIOS: readonly CheckInScenario[] = [
   {
     id: "replayed",
     label: "Scanning a screenshot of an old code",
-    detail: "Codes are single-use and rotate every 30 s. Replays are rejected.",
+    detail:
+      "Codes rotate every 30 s, so replays are rejected. After three, your later check-ins go to review until you reset the demo.",
   },
 ];
 
@@ -759,7 +760,7 @@ export function overallSummary(state: DemoState, studentId: string): AttendanceS
   return summarizeAttendance(records);
 }
 
-export type ReviewItem = {
+type ReviewItem = {
   record: DemoRecord;
   student: DemoStudent;
   course: DemoCourse;

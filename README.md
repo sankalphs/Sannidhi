@@ -119,6 +119,16 @@ bun run fixtures
 Setting `ENABLE_DEV_LOGIN=1` in `.env.local` adds a role switcher to `/login` that signs in as
 the fixture users. It is hard-disabled in production builds (Vercel previews excepted).
 
+## Demo mode
+
+`/demo` is a client-only demo of a fictional college with student, faculty, admin and auditor
+screens. The landing page opens it in a new tab ("Try the demo"). It is public in production but
+marked `noindex`. The demo holds its data in tab memory only: no API calls, no Convex connection,
+no cookies or storage. A reload or **Reset demo** starts again. Decisions come from the real risk
+engine (`src/lib/risk`), and the ledger uses the real hash and chain walker
+(`src/lib/ledger`). The demo core is `src/lib/demo/state.ts`, and the screens are in
+`src/app/demo/`.
+
 ## Production setup
 
 A real deployment has no fixtures and no role switcher. Each step below runs once with the

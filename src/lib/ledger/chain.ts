@@ -2,7 +2,7 @@
  * One link of either hash chain: event_ledger and attendance_events rows both
  * carry this spine, so a single walker verifies both.
  */
-export type ChainLink = {
+type ChainLink = {
   seq: number;
   prevEventHash?: string;
   eventHash: string;
