@@ -22,7 +22,7 @@
     "@simplewebauthn/server": "^13.3.2",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "convex": "^1.45.0",
+    "convex": "^1.52.0",
     "jose": "^6.2.10",
     "lucide-react": "^1.33.0",
     "next": "15.5.31",
@@ -46,7 +46,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@vitejs/plugin-react": "^6.1.0",
-    "convex-test": "0.0.71",
+    "convex-test": "0.0.76",
     "eslint": "^9",
     "eslint-config-next": "15.5.31",
     "eslint-config-prettier": "^10.1.8",
@@ -56,6 +56,6 @@
     "tailwindcss": "^4",
     "typescript": "^5",
     "vite-tsconfig-paths": "^6.1.1",
-    "vitest": "^4.1.11"
+    "vitest": "^4.1.12"
   }
 }
