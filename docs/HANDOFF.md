@@ -1,6 +1,6 @@
 # Sannidhi — handoff
 
-Snapshot: 2026-12-22. `main` at `21b1459`: production readiness (PR #38) and demo mode (PR #39) merged.
+Snapshot: 2026-12-22. Production readiness (PR #38), demo mode (PR #39) and round 2 (PRs #42 to #44) are done.
 
 ## State of the work
 
@@ -10,37 +10,31 @@ Snapshot: 2026-12-22. `main` at `21b1459`: production readiness (PR #38) and dem
 | 2 — adversarial hardening | Merged as PR #36. 40 fixes from audits and multi-role break testing. |
 | 3 round 1 | Merged as PR #37. |
 | Demo mode | `/demo`, client-only (PR #39). See README "Demo mode". It covers one core loop per role, not every screen. |
-| 3 round 2 | Not on origin. The `p3r2-*` branches and their worktrees are not on GitHub or in this clone. Redo from the list below unless they turn up. |
+| 3 round 2 | PR #42: department scope, Convex function tests. PR #43: past sessions, user search, passkey revocation, dashboard numbers, export totals. PR #44: short QR token. |
 
-## Round 2 — still to do
+## Decisions
 
-1. **Dashboards:** student at-a-glance numbers, admin stats row, auditor chain status.
-2. **Faculty past sessions:** a Past sessions page, linked from today's page, that opens the closed-session roster.
-3. **Admin at scale:** user search, filter and paging; per-student report totals in the CSV and PDF exports; honest device confirmation.
-
-## Open product decisions
-
-- Department authorities see institution-wide analytics. Decide whether to scope them to their departments.
-- Sidebar in light mode keeps the dark-green sidebar, deliberately. Decide whether to move it onto the `--sidebar` tokens.
+- A department authority sees analytics, reports and alerts only for the departments an admin assigns to them, and nothing until then.
+- The sidebar stays dark green in light mode.
+- An admin cannot send a new sign-in link to an active account, because that link would hand over the account. A person who loses their only passkey and has no password is therefore locked out; only an admin account can be recovered, by the operator (README, "Production setup").
 
 ## Known gaps
 
-- The QR token is about 380 characters, which makes a dense code.
-- No Convex test harness, so Convex functions such as `users.removeInvitedUser` and `ledger.listAttendanceRecords` have no unit tests. E2E covers the main flows.
-- No UI revokes a single passkey. The admin-only API `passkeysInternal.revokeCredential` revokes one credential and its sessions. Revoking a device does not block passkey sign-in. Suspending the user does, but reactivating them makes an unrevoked credential usable again, so revoke the credential first.
+- Revoking a device does not block passkey sign-in. For a lost phone, revoke the device on the Devices page and the passkey on the Users page.
 - A removed user still appears by id in old ledger events. The ledger falls back to the stored email.
 
 ## Deploy checklist (production)
 
 1. Convex env: `SANNIDHI_OPERATOR_EMAILS` lists the people who review onboarding requests (set). Each one also needs an active admin account with that email. Never set `SANNIDHI_TEST_FIXTURES` in production.
 2. A merge to `main` deploys Convex and the Next app together: Vercel production has `CONVEX_DEPLOY_KEY` (Convex key name `vercel-production`), and `scripts/build.mjs` runs `convex deploy`. Previews have no key and build only the Next app. Convex does not roll back if the Vercel publish then fails, so keep backend changes compatible with the previous frontend.
-3. Exemption requests filed before PR #37 have no session and show only in admin review. Clear any still open (production runs `21b1459`, after PR #37).
+3. Exemption requests filed before PR #37 have no session and show only in admin review. One in SIT is still open; an admin must decide it.
 4. Vercel's `NEXT_PUBLIC_APP_URL` must be the same origin as the Convex one (`https://sannidhi-six.vercel.app`). Invite links use the Vercel value and passkeys accept only the Convex one.
-5. Production holds a dummy institution, `QA-LIVE1`, from a live test on 2026-12-22. Its faculty, student and auditor are suspended, and its admin passkey no longer exists.
+5. SIT has no departments yet. Before a department authority can see data, an admin creates departments, links courses to them through the roster import, and assigns them on the Users page.
 6. Production setup is in the README, "Production setup".
 
 ## Local environment notes
 
+- Convex functions are unit-tested in memory with `convex-test` (`tests/convex/`). It is pinned to `0.0.71`, the last version that supports Convex 1.45.
 - On Windows, `convex run` crashes on exit (libuv assertion) after the function has run. Specs that shell out to it fail locally, so rely on CI for the full e2e suite.
 - `.env.local` points at a cloud dev deployment. `bun run fixtures` and Playwright wipe the deployment they run against; use a throwaway local backend for e2e.
 - Worktrees need a real `bun install --frozen-lockfile`. A `node_modules` symlink breaks Turbopack.

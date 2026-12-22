@@ -416,14 +416,7 @@ export const publishChallenge = mutation({
     if (session.status !== "active") throw new ConvexError("session_not_active");
     if (now >= session.windowEndsAt) throw new ConvexError("session_window_closed");
 
-    const minted = await mintChallengeToken({
-      sessionId: session._id,
-      institutionId: session.institutionId,
-      courseId: session.courseId,
-      sectionId: session.sectionId,
-      venueId: session.venueId,
-      now,
-    });
+    const minted = await mintChallengeToken({ sessionId: session._id, now });
 
     await ctx.db.insert("session_challenges", {
       institutionId: session.institutionId,

@@ -9,10 +9,6 @@ import {
 
 const BASE_INPUT = {
   sessionId: "session-1",
-  institutionId: "inst-1",
-  courseId: "course-1",
-  sectionId: "section-1",
-  venueId: "venue-1",
   now: 1_000_000,
 };
 
@@ -30,24 +26,19 @@ function flipChar(value: string, index: number): string {
 }
 
 describe("session challenge minting", () => {
-  it("produces a decodable token bound to the session context", async () => {
+  it("produces a token that verifies to the session, expiry and nonce", async () => {
     const minted = await mintChallengeToken(BASE_INPUT);
-    const parts = minted.token.split(".");
-    expect(parts).toHaveLength(2);
-    const payload = JSON.parse(Buffer.from(parts[0], "base64url").toString("utf8"));
-    expect(payload).toEqual({
-      sid: "session-1",
-      iid: "inst-1",
-      cs: "course-1",
-      sec: "section-1",
-      ven: "venue-1",
-      exp: BASE_INPUT.now + SESSION_CHALLENGE_TTL_MS,
-      n: expect.any(String),
-    });
     expect(minted.expiresAt).toBe(BASE_INPUT.now + SESSION_CHALLENGE_TTL_MS);
-    const verified = await verifyChallengeToken(minted.token);
-    expect(verified.ok).toBe(true);
-    if (verified.ok) expect(verified.payload).toEqual(payload);
+    expect(await verifyChallengeToken(minted.token)).toEqual({
+      ok: true,
+      payload: { sessionId: "session-1", expiresAt: minted.expiresAt, nonce: minted.nonce },
+    });
+  });
+
+  it("stays short enough for an easily scanned QR code", async () => {
+    // A Convex document ID has 32 characters; the date is well past 2050.
+    const minted = await mintChallengeToken({ sessionId: "k".repeat(32), now: 2_600_000_000_000 });
+    expect(minted.token.length).toBeLessThanOrEqual(110);
   });
 
   it("applies the configured short TTL", async () => {
@@ -74,33 +65,44 @@ describe("session challenge minting", () => {
     expect(minted.nonceHash).toBe(await nonceDigest(minted.nonce));
   });
 
-  it("rejects single-character tampering anywhere in either token segment", async () => {
+  it("rejects single-character tampering anywhere in the token", async () => {
     const { token } = await mintChallengeToken(BASE_INPUT);
-    const [payloadPart, signaturePart] = token.split(".");
-    for (let i = 0; i < payloadPart.length - 1; i += 1) {
-      const tampered = await verifyChallengeToken(`${flipChar(payloadPart, i)}.${signaturePart}`);
-      expect(tampered.ok).toBe(false);
-    }
-    for (let i = 0; i < signaturePart.length - 1; i += 1) {
-      const tampered = await verifyChallengeToken(`${payloadPart}.${flipChar(signaturePart, i)}`);
-      expect(tampered.ok).toBe(false);
+    for (let i = 0; i < token.length; i += 1) {
+      if (token[i] === ".") continue;
+      expect(await verifyChallengeToken(flipChar(token, i))).toEqual({
+        ok: false,
+        reasonCode: "signature_invalid",
+      });
     }
   });
 
-  it("rejects structurally invalid tokens", async () => {
-    expect((await verifyChallengeToken("")).ok).toBe(false);
-    expect((await verifyChallengeToken("not-a-token")).ok).toBe(false);
-    expect((await verifyChallengeToken("a.b.c")).ok).toBe(false);
-    expect((await verifyChallengeToken("!!!!!.?????")).ok).toBe(false);
+  it("rejects a part moved in from another valid token", async () => {
+    const [a, b] = await Promise.all([
+      mintChallengeToken(BASE_INPUT),
+      mintChallengeToken({ sessionId: "session-2", now: BASE_INPUT.now + 1 }),
+    ]);
+    const other = b.token.split(".");
+    for (let part = 0; part < 4; part += 1) {
+      const mixed = a.token.split(".").map((value, i) => (i === part ? other[i] : value));
+      expect((await verifyChallengeToken(mixed.join("."))).ok).toBe(false);
+    }
   });
 
-  it("classifies undecodable base64url segments as token_malformed instead of throwing", async () => {
+  it("classifies structurally invalid tokens as token_malformed", async () => {
     const { token } = await mintChallengeToken(BASE_INPUT);
-    const [payloadPart, signaturePart] = token.split(".");
-    for (const candidate of ["A.B", "A.AAA", "AAA.B", `${payloadPart}.B`, `B.${signaturePart}`]) {
-      const verified = await verifyChallengeToken(candidate);
-      expect(verified.ok).toBe(false);
-      if (!verified.ok) expect(verified.reasonCode).toBe("token_malformed");
+    for (const candidate of [
+      "",
+      "not-a-token",
+      "a.b",
+      "a.b.c",
+      "a..b.c",
+      "!.?.!.?",
+      `${token}.x`,
+    ]) {
+      expect(await verifyChallengeToken(candidate)).toEqual({
+        ok: false,
+        reasonCode: "token_malformed",
+      });
     }
   });
 
