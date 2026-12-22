@@ -1,11 +1,12 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 
 import { CHALLENGE_TTL_MS, isChallengeUsable } from "../src/lib/auth/challenge";
 import type { Role } from "../src/lib/auth/session";
 import { activateUserAndAcceptInvite, findPendingInviteForUser } from "./invites";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
-import { internalMutation, internalQuery } from "./_generated/server";
+import { internalMutation, internalQuery, mutation } from "./_generated/server";
+import { requireAdminUser } from "./lib/actor";
 
 type CeremonyResult = { sid: string; expiresAt: number; role: Role };
 
@@ -276,5 +277,56 @@ export const completeAuthentication = internalMutation({
       credentialId: credential.credentialId,
     });
     return { sid: session.sid, expiresAt: session.expiresAt, role: user.role };
+  },
+});
+
+export const revokeCredential = mutation({
+  args: { actorToken: v.string(), credentialId: v.string() },
+  handler: async (ctx, args) => {
+    const credential = await ctx.db
+      .query("passkey_credentials")
+      .withIndex("by_credentialId", (q) => q.eq("credentialId", args.credentialId))
+      .unique();
+    if (credential === null) throw new ConvexError("credential not found");
+
+    const credentialUser = await ctx.db.get(credential.userId);
+    if (credentialUser === null) throw new ConvexError("user not found");
+
+    const adminUser = await requireAdminUser(ctx, args.actorToken);
+    if (adminUser.institutionId !== credentialUser.institutionId) {
+      throw new ConvexError("unauthorized");
+    }
+
+    const now = Date.now();
+    let revokedSessions = 0;
+    if (credential.revokedAt === undefined) {
+      await ctx.db.patch(credential._id, { revokedAt: now });
+    }
+    const sessions = await ctx.db
+      .query("sessions")
+      .withIndex("by_user", (q) => q.eq("userId", credential.userId))
+      .collect();
+    for (const session of sessions) {
+      if (
+        session.credentialId !== credential.credentialId ||
+        session.revokedAt !== undefined ||
+        session.expiresAt <= now
+      ) {
+        continue;
+      }
+      await ctx.db.patch(session._id, { revokedAt: now });
+      revokedSessions += 1;
+    }
+
+    await ctx.runMutation(internal.ledger.appendLedgerEvent, {
+      institutionId: credentialUser.institutionId,
+      category: "identity",
+      type: "identity.passkey_revoked",
+      actorUserId: adminUser._id,
+      subjectUserId: credential.userId,
+      payload: { credentialId: credential.credentialId, revokedSessions },
+    });
+
+    return { ok: true as const };
   },
 });

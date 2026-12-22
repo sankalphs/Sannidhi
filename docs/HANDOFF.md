@@ -26,7 +26,7 @@ Snapshot: 2026-12-22. `main` at `a72e9a7` plus the production-readiness pass.
 
 - The QR token is about 380 characters, which makes a dense code.
 - No Convex test harness, so Convex functions such as `users.removeInvitedUser` and `ledger.listAttendanceRecords` have no unit tests. E2E covers the main flows.
-- No code path revokes a single passkey. Suspend the user or revoke the device instead. The unused `passkeysInternal.revokeCredential` mutation was removed.
+- No UI revokes a single passkey. The admin-only API `passkeysInternal.revokeCredential` revokes one credential and its sessions. Revoking a device does not block passkey sign-in. Suspending the user does, but reactivating them makes an unrevoked credential usable again, so revoke the credential first.
 - A removed user still appears by id in old ledger events. The ledger falls back to the stored email.
 
 ## Deploy checklist (production)
