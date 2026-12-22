@@ -68,21 +68,34 @@ export async function missedClassSessions(
   return missed;
 }
 
+/** Every attendance event of one student, for studentTrajectoryRecords and flaggedEventsSince. */
+export async function eventsForStudent(
+  ctx: QueryCtx,
+  studentId: Id<"users">,
+): Promise<Array<Doc<"attendance_events">>> {
+  return ctx.db
+    .query("attendance_events")
+    .withIndex("by_student_section", (q) => q.eq("studentId", studentId))
+    .collect();
+}
+
 /**
  * Single source of truth for trajectory records: a student's own attendance
  * events resolved to one record per session, plus an "absent" record for
  * every missed class session. `sectionIds` limits both to those sections.
+ * Pass `events` when the caller already read them (see eventsForStudent).
  */
 export async function studentTrajectoryRecords(
   ctx: QueryCtx,
-  args: { studentId: Id<"users">; sectionIds?: ReadonlySet<Id<"sections">> | null },
+  args: {
+    studentId: Id<"users">;
+    sectionIds?: ReadonlySet<Id<"sections">> | null;
+    events?: Array<Doc<"attendance_events">>;
+  },
 ): Promise<TrajectoryRecord[]> {
-  const events = (
-    await ctx.db
-      .query("attendance_events")
-      .withIndex("by_student_section", (q) => q.eq("studentId", args.studentId))
-      .collect()
-  ).filter((event) => inScope(args.sectionIds ?? null, event.sectionId));
+  const events = (args.events ?? (await eventsForStudent(ctx, args.studentId))).filter((event) =>
+    inScope(args.sectionIds ?? null, event.sectionId),
+  );
 
   const records: TrajectoryRecord[] = [...latestEventBySession(events).values()].map((event) => ({
     state: projectAttendanceState(event.state),
@@ -94,17 +107,13 @@ export async function studentTrajectoryRecords(
   return records;
 }
 
-/** Loads a student's flagged decision events within the proxy lookback window. */
-export async function flaggedEventsForStudent(
-  ctx: QueryCtx,
-  args: { studentId: Id<"users">; sinceMs: number },
-): Promise<Array<Doc<"attendance_events">>> {
-  const events = await ctx.db
-    .query("attendance_events")
-    .withIndex("by_student_section", (q) => q.eq("studentId", args.studentId))
-    .collect();
+/** The flagged decision events among `events` within the proxy lookback window. */
+export function flaggedEventsSince(
+  events: Array<Doc<"attendance_events">>,
+  sinceMs: number,
+): Array<Doc<"attendance_events">> {
   return events.filter(
     (event) =>
-      event.state === "flagged" && event.decision !== undefined && event.capturedAt >= args.sinceMs,
+      event.state === "flagged" && event.decision !== undefined && event.capturedAt >= sinceMs,
   );
 }
