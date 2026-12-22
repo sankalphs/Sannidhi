@@ -53,3 +53,16 @@ export async function resolveAnalyticsScope(
 export function inScope<T>(ids: ReadonlySet<T> | null, id: T | undefined): boolean {
   return ids === null || (id !== undefined && ids.has(id));
 }
+
+/**
+ * The departments a department authority oversees, by code: what their data
+ * is limited to. Null for an admin, whose data has no such limit.
+ */
+export async function scopeDepartments(
+  ctx: QueryCtx | MutationCtx,
+  caller: Doc<"users">,
+): Promise<Doc<"departments">[] | null> {
+  if (caller.role === "admin") return null;
+  const rows = await Promise.all((caller.departmentIds ?? []).map((id) => ctx.db.get(id)));
+  return rows.filter((row) => row !== null).sort((a, b) => a.code.localeCompare(b.code));
+}

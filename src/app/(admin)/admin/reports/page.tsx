@@ -133,7 +133,12 @@ export default async function AdminReportsPage({
             </Link>
           ))}
         </nav>
-        <ExportButtons rows={report.rows} period={period} label={report.label} />
+        <ExportButtons
+          rows={report.rows}
+          period={period}
+          label={report.label}
+          departments={report.departments}
+        />
       </div>
 
       <div className="flex flex-wrap items-center gap-2" data-testid="report-summary">

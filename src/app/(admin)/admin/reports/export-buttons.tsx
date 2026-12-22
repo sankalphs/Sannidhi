@@ -8,6 +8,13 @@ import { renderReportPdf, studentReportTotals, toCsv } from "@/lib/analytics";
 
 type ExportRow = FunctionReturnType<typeof api.analytics.reportRows>["rows"][number];
 
+type ExportProps = {
+  rows: ExportRow[];
+  period: string;
+  label: string;
+  departments: string[] | null;
+};
+
 function formatDate(ms: number): string {
   return new Date(ms).toLocaleString("en-IN", {
     year: "numeric",
@@ -62,9 +69,13 @@ function totalCells(rows: ExportRow[]): Array<Array<string | number>> {
 /**
  * Builds a client-side download (CSV or PDF) for the report rows passed from
  * the RSC. Both end with a per-student totals table: after a blank line in
- * the CSV, on its own page in the PDF.
+ * the CSV, on its own page in the PDF. A department-limited report names its
+ * departments in the filename and in the PDF subtitle.
  */
-function exportRows(rows: ExportRow[], format: "csv" | "pdf", label: string, period: string) {
+function exportRows({ rows, period, label, departments }: ExportProps, format: "csv" | "pdf") {
+  const filename = ["sannidhi-attendance-report", period, ...(departments ?? [])]
+    .join("-")
+    .replace(/[^\w-]+/g, "_");
   const recordedDates = rows.map((row) => formatDate(row.capturedAt));
   const timestamp = formatDate(Date.now());
 
@@ -82,16 +93,17 @@ function exportRows(rows: ExportRow[], format: "csv" | "pdf", label: string, per
       ]),
     );
     const totals = toCsv(TOTAL_COLUMNS, totalCells(rows));
-    downloadBlob(
-      new Blob([`${csv}\r\n${totals}`], { type: "text/csv" }),
-      `sannidhi-attendance-report-${period}.csv`,
-    );
+    downloadBlob(new Blob([`${csv}\r\n${totals}`], { type: "text/csv" }), `${filename}.csv`);
     return;
   }
 
   const pdf = renderReportPdf({
     title: "Sannidhi attendance report",
-    subtitle: `${label} · generated ${timestamp}`,
+    subtitle: [
+      label,
+      ...(departments !== null ? [`departments: ${departments.join(", ")}`] : []),
+      `generated ${timestamp}`,
+    ].join(" · "),
     columns: ["Student", "Course", "Section", "State", "Reasons", "Recorded"],
     rows: rows.map((row, index) => [
       truncate(row.studentName),
@@ -108,22 +120,11 @@ function exportRows(rows: ExportRow[], format: "csv" | "pdf", label: string, per
       rows: totalCells(rows).map((cells) => cells.map(String)),
     },
   });
-  downloadBlob(
-    new Blob([pdf as BlobPart], { type: "application/pdf" }),
-    `sannidhi-attendance-report-${period}.pdf`,
-  );
+  downloadBlob(new Blob([pdf as BlobPart], { type: "application/pdf" }), `${filename}.pdf`);
 }
 
-export function ExportButtons({
-  rows,
-  period,
-  label,
-}: {
-  rows: ExportRow[];
-  period: string;
-  label: string;
-}) {
-  const disabled = rows.length === 0;
+export function ExportButtons(props: ExportProps) {
+  const disabled = props.rows.length === 0;
   return (
     <div className="flex items-center gap-2">
       <Button
@@ -133,7 +134,7 @@ export function ExportButtons({
         aria-label="Export report as CSV"
         title={disabled ? "No records to export in this window" : undefined}
         disabled={disabled}
-        onClick={() => exportRows(rows, "csv", label, period)}
+        onClick={() => exportRows(props, "csv")}
       >
         Export CSV
       </Button>
@@ -144,7 +145,7 @@ export function ExportButtons({
         aria-label="Export report as PDF"
         title={disabled ? "No records to export in this window" : undefined}
         disabled={disabled}
-        onClick={() => exportRows(rows, "pdf", label, period)}
+        onClick={() => exportRows(props, "pdf")}
       >
         Export PDF
       </Button>

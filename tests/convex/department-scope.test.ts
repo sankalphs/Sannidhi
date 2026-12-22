@@ -57,6 +57,7 @@ describe("department authority scope", () => {
     expect(await t.query(api.reviewAlerts.listReviewAlerts, { actorToken })).toEqual([]);
     const report = await t.query(api.analytics.reportRows, { actorToken, period: "weekly" });
     expect(report.rows).toEqual([]);
+    expect(report.departments).toEqual([]);
     expect(report.summary.total).toBe(0);
   });
 
@@ -79,6 +80,7 @@ describe("department authority scope", () => {
     const report = await t.query(api.analytics.reportRows, { actorToken, period: "weekly" });
     expect(report.rows.map((row) => row.courseCode)).toEqual(["CS101"]);
     expect(report.summary.total).toBe(1);
+    expect(report.departments).toEqual(["CS"]);
   });
 
   it("counts a shared student's classes only in the assigned department", async () => {
