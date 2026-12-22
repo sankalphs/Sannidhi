@@ -13,16 +13,26 @@ type AppShellProps = {
   role: Role;
   nav: NavItem[];
   children: ReactNode;
+  /** Replaces the sign-out button, e.g. the demo's exit link. */
+  accountAction?: ReactNode;
+  /** Keeps the signed-in session cookie fresh; the demo has no session. */
+  refreshSession?: boolean;
 };
 
 function roleLabel(role: Role): string {
   return role.replace("_", " ");
 }
 
-export function AppShell({ role, nav, children }: AppShellProps) {
+export function AppShell({
+  role,
+  nav,
+  children,
+  accountAction,
+  refreshSession = true,
+}: AppShellProps) {
   return (
     <div className="bg-background min-h-screen">
-      <SessionRefresher />
+      {refreshSession ? <SessionRefresher /> : null}
       {/* Chalkboard sidebar — desktop. Board green in light; the dark theme's
           sidebar tokens in dark, where --primary turns pale. */}
       <aside className="bg-primary text-primary-foreground border-primary-foreground/10 dark:bg-sidebar dark:text-sidebar-foreground dark:border-sidebar-border fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r lg:flex">
@@ -42,13 +52,13 @@ export function AppShell({ role, nav, children }: AppShellProps) {
           <span className="text-primary-foreground/75 dark:text-sidebar-foreground/75 font-mono text-[11px] tracking-[0.1em] uppercase">
             {roleLabel(role)}
           </span>
-          <SignOutButton onBoard />
+          {accountAction ?? <SignOutButton onBoard />}
         </div>
       </aside>
 
       {/* Mobile header */}
       <header className="bg-background/95 supports-[backdrop-filter]:bg-background/75 sticky top-0 z-40 flex h-14 items-center gap-3 border-b px-4 backdrop-blur lg:hidden">
-        <MobileNav roleLabel={roleLabel(role)} nav={nav} />
+        <MobileNav roleLabel={roleLabel(role)} nav={nav} accountAction={accountAction} />
         <Wordmark />
         <span className="text-muted-foreground ml-auto font-mono text-[11px] tracking-[0.1em] uppercase">
           {roleLabel(role)}

@@ -9,6 +9,7 @@ Snapshot: 2026-12-22. `main` at `a72e9a7` plus the production-readiness pass.
 | 1 — production cutover | Merged as PR #35. Demo seed and persona login removed; gated fixtures; operator bootstrap commands; venue and timetable admin. |
 | 2 — adversarial hardening | Merged as PR #36. 40 fixes from audits and multi-role break testing. |
 | 3 round 1 | Merged as PR #37. |
+| Demo mode | `/demo`, client-only (PR #39). See README "Demo mode". It covers one core loop per role, not every screen. |
 | 3 round 2 | Not on origin. The `p3r2-*` branches and their worktrees are not on GitHub or in this clone. Redo from the list below unless they turn up. |
 
 ## Round 2 — still to do
@@ -38,6 +39,7 @@ Snapshot: 2026-12-22. `main` at `a72e9a7` plus the production-readiness pass.
 
 ## Local environment notes
 
+- On Windows, `convex run` crashes on exit (libuv assertion) after the function has run. Specs that shell out to it fail locally, so rely on CI for the full e2e suite.
 - `.env.local` points at a cloud dev deployment. `bun run fixtures` and Playwright wipe the deployment they run against; use a throwaway local backend for e2e.
 - Worktrees need a real `bun install --frozen-lockfile`. A `node_modules` symlink breaks Turbopack.
 - Never commit `.next-types/`, `.env.local` or `node_modules`.

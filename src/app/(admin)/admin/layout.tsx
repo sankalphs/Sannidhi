@@ -1,4 +1,5 @@
 import { AppShell } from "@/components/shell/app-shell";
+import { ConvexClientProvider } from "@/components/shell/convex-provider";
 import { ROLE_NAV } from "@/lib/auth/nav";
 import { canReviewAccessRequests, getSessionRole } from "@/lib/auth/server";
 
@@ -8,8 +9,10 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const showRequests = role === "admin" && (await canReviewAccessRequests());
   const nav = ROLE_NAV[role].filter((item) => item.href !== "/admin/requests" || showRequests);
   return (
-    <AppShell role={role} nav={nav}>
-      {children}
-    </AppShell>
+    <ConvexClientProvider>
+      <AppShell role={role} nav={nav}>
+        {children}
+      </AppShell>
+    </ConvexClientProvider>
   );
 }

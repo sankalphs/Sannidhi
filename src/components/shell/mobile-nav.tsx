@@ -1,13 +1,21 @@
 "use client";
 
 import { Menu, X } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { SideNav } from "@/components/shell/side-nav";
 import { SignOutButton } from "@/components/shell/sign-out-button";
 import type { NavItem } from "@/lib/auth/nav";
 
-export function MobileNav({ roleLabel, nav }: { roleLabel: string; nav: NavItem[] }) {
+export function MobileNav({
+  roleLabel,
+  nav,
+  accountAction,
+}: {
+  roleLabel: string;
+  nav: NavItem[];
+  accountAction?: ReactNode;
+}) {
   const [open, setOpen] = useState(false);
 
   return (
@@ -32,7 +40,7 @@ export function MobileNav({ roleLabel, nav }: { roleLabel: string; nav: NavItem[
           </p>
           <SideNav nav={nav} variant="paper" onNavigate={() => setOpen(false)} />
           <div className="border-border mt-2 border-t pt-2">
-            <SignOutButton />
+            {accountAction ?? <SignOutButton />}
           </div>
         </div>
       ) : null}

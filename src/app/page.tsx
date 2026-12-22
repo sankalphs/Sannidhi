@@ -136,6 +136,12 @@ export default function Home() {
                 <Button size="lg" variant="outline" asChild>
                   <Link href="/request-access">Request institution access</Link>
                 </Button>
+                <Button size="lg" variant="ghost" asChild>
+                  <a href="/demo" target="_blank" rel="noopener" data-testid="try-demo">
+                    Try the demo
+                    <ArrowRight className="size-4" aria-hidden="true" />
+                  </a>
+                </Button>
               </div>
               <p className="text-muted-foreground/80 font-mono text-xs tracking-[0.1em] uppercase">
                 Passkeys first · Codes that expire · No blind trust
