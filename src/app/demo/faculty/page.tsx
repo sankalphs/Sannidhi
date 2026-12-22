@@ -17,7 +17,7 @@ import {
   type DemoStudent,
 } from "@/lib/demo/state";
 import { formatInstitutionDateTime, formatInstitutionTime } from "@/lib/format/datetime";
-import { SESSION_CHALLENGE_ROTATION_HINT_MS } from "@/lib/session-challenge/config";
+import { SESSION_CHALLENGE_ROTATION_HINT_MS } from "@/lib/session-challenge";
 
 import { useDemo } from "../demo-provider";
 import { RecordStamp } from "../record-stamp";
