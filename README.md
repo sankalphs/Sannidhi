@@ -67,11 +67,11 @@ Web app first (students, faculty, admin), native mobile apps in a later phase re
 | 5 | Tamper-evident audit, corrections, offline resilience | Merged (PR #23) |
 | 6 | Analytics & insights | Merged (PR #24) |
 | 7 | Native mobile applications | Not started |
-| 8 | Institution scale: multi-department, integrations | In review |
+| 8 | Institution scale: multi-department, integrations | Merged (PR #25) |
 
 ## Status
 
-> **Phase 8 in review** — institution-scale operations. Multi-department administration is real: a `departments` table scopes `users` (authorities cover one or more departments) and `courses`, and the department console (`/admin/policies`) creates, renames, and links them. The risk engine's policy layer is now configurable per institution → department → venue (sparse `policy_rows` with a per-institution revision counter): anomaly flag threshold, step-up-on-weak-device, strict presence (location mismatch escalates to faculty review), geofence radius/margins, and audit retention days — resolved by one pure seam (`src/lib/risk/policy.ts` + `resolvePolicySettings`) and consumed inside `decide()`/`evaluateLocationConsistency()`, never scattered across surfaces. Decisions stamp their policy revision into `policyVersion` (`risk-engine/v1+policy:N`). Every decision path — check-in, manual verify, step-up, spot re-check, offline sync — resolves the session's policy before deciding. Retention is enforced inside the Event Ledger's daily sweep with per-institution cutoffs (`resolveRetentionDays`, env `SANNIDHI_RETENTION_DAYS` fallback). SIS/LMS roster sync: a pure core (`src/lib/roster/`) parses CSV, computes a create/update/invite diff against the catalog snapshot, and `applyRosterSync` materializes departments, courses, sections, enrollments, and invites in one idempotent pass — validated against `docs/samples/roster-sample.csv` from `/admin/courses` (preview → apply → re-preview shows zero creates). Department authorities get read-only policy views scoped to their departments. SSO federation is deferred to a real IdP integration in a later pass.
+> **Phase 8 merged (PR #25)** — institution-scale operations. Multi-department administration is real: a `departments` table scopes `users` (authorities cover one or more departments) and `courses`, and the department console (`/admin/policies`) creates, renames, and links them. The risk engine's policy layer is now configurable per institution → department → venue (sparse `policy_rows` with a per-institution revision counter): anomaly flag threshold, step-up-on-weak-device, strict presence (location mismatch escalates to faculty review), geofence radius/margins, and audit retention days — resolved by one pure seam (`src/lib/risk/policy.ts` + `resolvePolicySettings`) and consumed inside `decide()`/`evaluateLocationConsistency()`, never scattered across surfaces. Decisions stamp their policy revision into `policyVersion` (`risk-engine/v1+policy:N`). Every decision path — check-in, manual verify, step-up, spot re-check, offline sync — resolves the session's policy before deciding. Retention is enforced inside the Event Ledger's daily sweep with per-institution cutoffs (`resolveRetentionDays`, env `SANNIDHI_RETENTION_DAYS` fallback). SIS/LMS roster sync: a pure core (`src/lib/roster/`) parses CSV, computes a create/update/invite diff against the catalog snapshot, and `applyRosterSync` materializes departments, courses, sections, enrollments, and invites in one idempotent pass — validated against `docs/samples/roster-sample.csv` from `/admin/courses` (preview → apply → re-preview shows zero creates). Department authorities get read-only policy views scoped to their departments. SSO federation is deferred to a real IdP integration in a later pass.
 
 ## Previous milestones
 
@@ -80,7 +80,7 @@ Web app first (students, faculty, admin), native mobile apps in a later phase re
 
 ## Local development
 
-Prerequisites: [bun](https://bun.sh) 1.2+.
+Prerequisites: [bun](https://bun.sh) 1.4+.
 
 ```sh
 bun install
