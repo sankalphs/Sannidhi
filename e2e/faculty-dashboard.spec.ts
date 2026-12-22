@@ -92,4 +92,18 @@ test("closing a live session takes a second, confirming click", async ({ page })
   const closedRow = cs101Row(page);
   await expect(closedRow.getByText("Closed", { exact: true })).toBeVisible({ timeout: 60_000 });
   await expect(closedRow.getByRole("link", { name: "Resume" })).toBeVisible();
+
+  // The closed session is also reachable after today, from Past sessions.
+  await page.goto("/faculty/sessions");
+  await page.getByRole("link", { name: "Past sessions" }).click();
+  await expect(page.getByRole("heading", { name: "Past sessions" })).toBeVisible({
+    timeout: 60_000,
+  });
+  const newest = page.getByTestId("past-session-row").first();
+  await expect(newest).toContainText("CS101");
+  await newest.getByRole("link", { name: /^Open CS101/ }).click();
+  await expect(page.getByRole("heading", { level: 1, name: /CS101/ })).toBeVisible({
+    timeout: 60_000,
+  });
+  await expect(page.getByTestId("restart-session")).toBeVisible();
 });

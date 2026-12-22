@@ -1,14 +1,10 @@
 "use client";
 
-import { api } from "../../../../../convex/_generated/api";
-import { useConvex } from "convex/react";
-import type { FunctionReturnType } from "convex/server";
-import { Loader2, ScrollText, ShieldCheck } from "lucide-react";
+import { ScrollText } from "lucide-react";
 import { Component, type FormEvent, type ReactNode, useState } from "react";
 
 import { EmptyState } from "@/components/shell/empty-state";
 import { PageHeader } from "@/components/shell/page-header";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { institutionDayStartMs } from "@/lib/format/datetime";
@@ -18,52 +14,9 @@ import {
   type LedgerDisplayCategory,
 } from "@/lib/format/ledger";
 
+import { ChainIntegrity } from "../chain-integrity";
 import { AttendanceList, LedgerList } from "./history-lists";
 
-type ChainWindow = FunctionReturnType<typeof api.ledger.verifyChain>;
-type ChainStatus =
-  | { state: "valid"; count: number }
-  | { state: "truncated"; count: number }
-  | { state: "broken"; brokenAtSeq: number }
-  | { state: "error" };
-
-type FetchChainPage = (args: {
-  actorToken: string;
-  limit: number;
-  fromSeq?: number;
-}) => Promise<ChainWindow>;
-
-/**
- * Walks a whole chain through its windowed verify query until it ends or
- * breaks. Hitting the walk cap is a distinct "truncated" verdict: only a
- * chain that actually reached its end may report as valid.
- */
-async function walkChain(fetchPage: FetchChainPage, actorToken: string): Promise<ChainStatus> {
-  let cursorSeq: number | undefined;
-  let verifiedCount = 0;
-  try {
-    for (let window = 0; window < MAX_CHAIN_WINDOWS; window += 1) {
-      const result = await fetchPage({
-        actorToken,
-        limit: 500,
-        ...(cursorSeq !== undefined ? { fromSeq: cursorSeq } : {}),
-      });
-      if (!result.valid) {
-        return { state: "broken", brokenAtSeq: result.brokenAtSeq ?? -1 };
-      }
-      verifiedCount += result.count;
-      if (!("nextCursor" in result) || result.nextCursor === undefined) {
-        return { state: "valid", count: verifiedCount };
-      }
-      cursorSeq = result.nextCursor;
-    }
-    return { state: "truncated", count: verifiedCount };
-  } catch {
-    return { state: "error" };
-  }
-}
-
-const MAX_CHAIN_WINDOWS = 8;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 class LedgerErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
@@ -92,47 +45,6 @@ export function LedgerEventsView({ actorToken }: { actorToken: string }) {
     <LedgerErrorBoundary>
       <LedgerEventsViewInner actorToken={actorToken} />
     </LedgerErrorBoundary>
-  );
-}
-
-function ChainStatusBadge({
-  status,
-  testId,
-  label,
-  noun,
-}: {
-  status: ChainStatus | null;
-  testId: string;
-  label: string;
-  noun: string;
-}) {
-  if (status === null) return null;
-  if (status.state === "valid") {
-    return (
-      <Badge
-        data-testid={testId}
-        className="border-verdict-accept/35 bg-verdict-accept/10 text-verdict-accept"
-      >
-        {label} valid · {status.count} {noun}
-      </Badge>
-    );
-  }
-  if (status.state === "truncated") {
-    return (
-      <Badge
-        data-testid={testId}
-        className="border-amber-500/40 bg-amber-500/10 whitespace-normal text-amber-600 dark:text-amber-400"
-      >
-        {label} partially verified · first {status.count} {noun} valid, walk limit reached
-      </Badge>
-    );
-  }
-  return (
-    <Badge variant="destructive" data-testid={testId}>
-      {status.state === "broken"
-        ? `${label} broken at seq ${status.brokenAtSeq}`
-        : "Verification failed"}
-    </Badge>
   );
 }
 
@@ -181,14 +93,9 @@ const SELECT_CLASS =
   "border-input dark:bg-input/30 focus-visible:border-ring focus-visible:ring-ring/50 h-9 w-full rounded-md border bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:ring-[3px]";
 
 function LedgerEventsViewInner({ actorToken }: { actorToken: string }) {
-  const convex = useConvex();
   const [view, setView] = useState<View>("ledger");
   const [draft, setDraft] = useState<FilterDraft>(EMPTY_FILTERS);
   const [applied, setApplied] = useState<FilterDraft>(EMPTY_FILTERS);
-  const [verifyingChain, setVerifyingChain] = useState(false);
-  const [chainStatus, setChainStatus] = useState<ChainStatus | null>(null);
-  const [verifyingAttendanceChain, setVerifyingAttendanceChain] = useState(false);
-  const [attendanceChainStatus, setAttendanceChainStatus] = useState<ChainStatus | null>(null);
 
   const ledgerFilters = {
     ...sharedFilters(applied),
@@ -216,30 +123,6 @@ function LedgerEventsViewInner({ actorToken }: { actorToken: string }) {
     setApplied(EMPTY_FILTERS);
   }
 
-  async function handleVerifyChain() {
-    if (verifyingChain) return;
-    setVerifyingChain(true);
-    try {
-      setChainStatus(
-        await walkChain((args) => convex.query(api.ledger.verifyChain, args), actorToken),
-      );
-    } finally {
-      setVerifyingChain(false);
-    }
-  }
-
-  async function handleVerifyAttendanceChain() {
-    if (verifyingAttendanceChain) return;
-    setVerifyingAttendanceChain(true);
-    try {
-      setAttendanceChainStatus(
-        await walkChain((args) => convex.query(api.ledger.verifyAttendanceChain, args), actorToken),
-      );
-    } finally {
-      setVerifyingAttendanceChain(false);
-    }
-  }
-
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
@@ -247,53 +130,7 @@ function LedgerEventsViewInner({ actorToken }: { actorToken: string }) {
         title="Event ledger"
         description="Tamper-evident chain of attendance events with the full decision trail behind each verdict."
       />
-      <section className="grid gap-3 sm:grid-cols-2" aria-label="Chain integrity">
-        <div className="flex flex-col items-start gap-2 rounded-xl border p-4">
-          <p className="text-sm font-medium">Ledger events</p>
-          <p className="text-muted-foreground text-xs leading-relaxed">
-            Administrative, security and session events, in one hash chain.
-          </p>
-          <Button
-            variant="outline"
-            size="sm"
-            data-testid="verify-chain"
-            onClick={() => void handleVerifyChain()}
-            disabled={verifyingChain}
-          >
-            {verifyingChain ? <Loader2 className="animate-spin" /> : <ShieldCheck />}
-            Verify ledger events
-          </Button>
-          <ChainStatusBadge
-            status={chainStatus}
-            testId="chain-status"
-            label="Ledger chain"
-            noun="ledger events"
-          />
-        </div>
-        <div className="flex flex-col items-start gap-2 rounded-xl border p-4">
-          <p className="text-sm font-medium">Attendance records</p>
-          <p className="text-muted-foreground text-xs leading-relaxed">
-            Every check-in decision (verified, flagged, corrected…), kept in a separate chain — so
-            its count differs from the ledger&apos;s.
-          </p>
-          <Button
-            variant="outline"
-            size="sm"
-            data-testid="verify-attendance-chain"
-            onClick={() => void handleVerifyAttendanceChain()}
-            disabled={verifyingAttendanceChain}
-          >
-            {verifyingAttendanceChain ? <Loader2 className="animate-spin" /> : <ShieldCheck />}
-            Verify attendance records
-          </Button>
-          <ChainStatusBadge
-            status={attendanceChainStatus}
-            testId="attendance-chain-status"
-            label="Attendance chain"
-            noun="attendance records"
-          />
-        </div>
-      </section>
+      <ChainIntegrity actorToken={actorToken} />
 
       <div className="flex flex-col gap-4">
         <div className="bg-muted/50 flex w-fit gap-1 rounded-lg p-1" role="group" aria-label="Show">

@@ -19,5 +19,11 @@ export type {
   TrajectoryRecordState,
   TrajectoryTrend,
 } from "./trajectory";
-export { REPORT_PERIODS, REPORT_PERIOD_MS, isReportPeriod, reportWindow } from "./reporting";
+export {
+  REPORT_PERIODS,
+  REPORT_PERIOD_MS,
+  isReportPeriod,
+  reportWindow,
+  studentReportTotals,
+} from "./reporting";
 export type { ReportPeriod } from "./reporting";

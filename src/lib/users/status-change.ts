@@ -1,4 +1,6 @@
-export type AccountStatus = "invited" | "active" | "suspended";
+export const ACCOUNT_STATUSES = ["invited", "active", "suspended"] as const;
+
+export type AccountStatus = (typeof ACCOUNT_STATUSES)[number];
 
 /**
  * Why an admin cannot move an account to `next`, or null when they can.

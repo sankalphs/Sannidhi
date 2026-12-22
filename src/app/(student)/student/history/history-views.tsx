@@ -5,7 +5,11 @@ import { useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import type { AttendanceRecordState, AttendanceSummary } from "@/lib/attendance/projection";
+import {
+  projectionSentence,
+  type AttendanceRecordState,
+  type AttendanceSummary,
+} from "@/lib/attendance/projection";
 import { institutionDateKey } from "@/lib/attendance/timezone";
 import { cn } from "@/lib/utils";
 
@@ -83,14 +87,6 @@ function todayKey(): string {
 function currentIstYearMonth(): { year: number; monthIndex: number } {
   const parts = institutionDateKey(Date.now()).split("-");
   return { year: Number(parts[0]), monthIndex: Number(parts[1]) - 1 };
-}
-
-function projectionSentence(summary: AttendanceSummary, thresholdPercent: number): string {
-  if (summary.totalHeld === 0) return "No counted classes yet.";
-  if (summary.percentage >= thresholdPercent) {
-    return `You can miss up to ${summary.canMiss} ${summary.canMiss === 1 ? "class" : "classes"}.`;
-  }
-  return `Attend the next ${summary.mustAttend} ${summary.mustAttend === 1 ? "class" : "classes"} to stay above ${thresholdPercent}%.`;
 }
 
 function MonthCalendar({ records }: { records: HistoryViewRecord[] }) {
@@ -267,7 +263,7 @@ export function HistoryViews({
                       {subject.summary.pendingCount} pending
                     </p>
                     <p className={cn("text-xs font-medium", meetsThreshold || "text-destructive")}>
-                      {projectionSentence(subject.summary, thresholdPercent)}
+                      {projectionSentence(subject.summary)}
                     </p>
                   </CardContent>
                 </Card>

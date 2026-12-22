@@ -5,6 +5,7 @@ import {
   REPORT_PERIODS,
   isReportPeriod,
   reportWindow,
+  studentReportTotals,
 } from "@/lib/analytics/reporting";
 
 const NOW = 1_700_000_000_000;
@@ -45,5 +46,32 @@ describe("reporting", () => {
       endMs: NOW,
       label: "Past 30 days",
     });
+  });
+});
+
+describe("studentReportTotals", () => {
+  it("totals each student once, separating people who share a name", () => {
+    const row = (
+      studentEmail: string,
+      state: "verified" | "absent" | "pending",
+      studentName = "Asha",
+    ) => ({ studentEmail, studentName, state });
+    const totals = studentReportTotals([
+      row("z@x.test", "verified", "Zoya"),
+      row("a2@x.test", "pending"),
+      row("a1@x.test", "verified"),
+      row("a1@x.test", "absent"),
+    ]);
+    expect(
+      totals.map(({ studentEmail, summary }) => [
+        studentEmail,
+        summary.totalHeld,
+        summary.percentage,
+      ]),
+    ).toEqual([
+      ["a1@x.test", 2, 50],
+      ["a2@x.test", 0, 100],
+      ["z@x.test", 1, 100],
+    ]);
   });
 });

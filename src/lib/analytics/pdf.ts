@@ -38,16 +38,18 @@ function truncateToWidth(text: string, columnWidth: number, size: number): strin
  * Single-font-family PDF 1.4 report renderer: deterministic, dependency-free,
  * paginates a titled table with repeating column headers across Letter pages.
  * Built as a latin1 string and encoded byte-by-byte so it runs in any JS runtime.
+ * An optional second table starts on its own page under its own title.
  */
 export function renderReportPdf(input: {
   title: string;
   subtitle: string;
   columns: string[];
   rows: string[][];
+  /** `widths` are relative; columns share the page by them. */
+  appendix?: { title: string; columns: string[]; widths: number[]; rows: string[][] };
 }): Uint8Array {
-  const columnWidth = USABLE_WIDTH / input.columns.length;
-  const columnXPositions = input.columns.map((_, index) => MARGIN + index * columnWidth);
-
+  let columns = input.columns;
+  let widths = input.columns.map(() => 1);
   const pages: string[][] = [];
   let currentOps: string[] = [];
   let currentY = 0;
@@ -68,21 +70,25 @@ export function renderReportPdf(input: {
   };
 
   const drawRowCells = (cells: string[], size: number, bold: boolean, gray?: number) => {
+    const unit = USABLE_WIDTH / widths.reduce((sum, width) => sum + width, 0);
+    let x = MARGIN;
     cells.forEach((cell, index) => {
+      const columnWidth = widths[index] * unit;
       drawText(
         truncateToWidth(cell, columnWidth, size),
-        columnXPositions[index] ?? MARGIN,
+        x,
         currentY,
         size,
         bold ? "F2" : "F1",
         gray,
       );
+      x += columnWidth;
     });
   };
 
   const drawColumnHeaders = () => {
     currentY += LINE_HEIGHT;
-    drawRowCells(input.columns, COLUMN_HEADER_SIZE, true);
+    drawRowCells(columns, COLUMN_HEADER_SIZE, true);
   };
 
   const startPage = () => {
@@ -92,22 +98,33 @@ export function renderReportPdf(input: {
     drawColumnHeaders();
   };
 
+  const drawRows = (rows: string[][]) => {
+    for (const row of rows) {
+      if (currentY + LINE_HEIGHT > PAGE_HEIGHT - BOTTOM_LIMIT) startPage();
+      // Always advance below the previous baseline, which on a new page is the
+      // repeated header, so the first row never overlaps it.
+      currentY += LINE_HEIGHT;
+      drawRowCells(row, ROW_SIZE, false);
+    }
+  };
+
   currentY = MARGIN + TITLE_SIZE;
   drawText(input.title, MARGIN, currentY, TITLE_SIZE, "F2");
   currentY += SUBTITLE_SIZE + 6;
   drawText(input.subtitle, MARGIN, currentY, SUBTITLE_SIZE, "F1", 0.4);
   drawColumnHeaders();
 
-  for (const row of input.rows) {
-    if (currentY + LINE_HEIGHT > PAGE_HEIGHT - BOTTOM_LIMIT) {
-      startPage();
-      // startPage leaves currentY at the repeated header baseline; advance
-      // below it so the first row of the new page never overlaps the header.
-      currentY += LINE_HEIGHT;
-    } else {
-      currentY += LINE_HEIGHT;
-    }
-    drawRowCells(row, ROW_SIZE, false);
+  drawRows(input.rows);
+
+  if (input.appendix !== undefined) {
+    pages.push(currentOps);
+    currentOps = [];
+    columns = input.appendix.columns;
+    widths = input.appendix.widths;
+    currentY = MARGIN + TITLE_SIZE;
+    drawText(input.appendix.title, MARGIN, currentY, TITLE_SIZE, "F2");
+    drawColumnHeaders();
+    drawRows(input.appendix.rows);
   }
   pages.push(currentOps);
 

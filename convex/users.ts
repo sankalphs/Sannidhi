@@ -14,6 +14,9 @@ const roleValidator = v.union(
   v.literal("auditor"),
 );
 
+const statusValidator = v.union(v.literal("invited"), v.literal("active"), v.literal("suspended"));
+
+/** Superseded by searchDirectory; kept only so the previous frontend works while a deploy rolls out. */
 export const listUsers = query({
   args: { actorToken: v.string() },
   handler: async (ctx, args) => {
@@ -22,6 +25,57 @@ export const listUsers = query({
       .query("users")
       .withIndex("by_institution", (q) => q.eq("institutionId", admin.institutionId))
       .collect();
+  },
+});
+
+const DIRECTORY_PAGE_SIZE = 50;
+
+/**
+ * One page of the institution's people, by name, narrowed by text (name,
+ * email or USN), role and status. `page` is clamped to the pages that exist.
+ * `activatedEmails` covers everyone, not the page: the invite form uses it to
+ * skip people who already have an account.
+ */
+export const searchDirectory = query({
+  args: {
+    actorToken: v.string(),
+    search: v.optional(v.string()),
+    role: v.optional(roleValidator),
+    status: v.optional(statusValidator),
+    page: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    const admin = await requireAdminUser(ctx, args.actorToken);
+    const everyone = await ctx.db
+      .query("users")
+      .withIndex("by_institution", (q) => q.eq("institutionId", admin.institutionId))
+      .collect();
+
+    const needle = args.search?.trim().toLowerCase() ?? "";
+    const matches = everyone
+      .filter(
+        (user) =>
+          (args.role === undefined || user.role === args.role) &&
+          (args.status === undefined || (user.status ?? "active") === args.status) &&
+          (needle === "" ||
+            [user.name, user.email, user.usn ?? ""].some((field) =>
+              field.toLowerCase().includes(needle),
+            )),
+      )
+      .sort((a, b) => a.name.localeCompare(b.name) || a._id.localeCompare(b._id));
+
+    const pageCount = Math.max(1, Math.ceil(matches.length / DIRECTORY_PAGE_SIZE));
+    const page = Math.min(Math.max(Math.trunc(args.page ?? 1) || 1, 1), pageCount);
+    return {
+      rows: matches.slice((page - 1) * DIRECTORY_PAGE_SIZE, page * DIRECTORY_PAGE_SIZE),
+      page,
+      pageCount,
+      matchCount: matches.length,
+      totalCount: everyone.length,
+      activatedEmails: everyone
+        .filter((user) => user.status !== "invited")
+        .map((user) => user.email),
+    };
   },
 });
 

@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+
 import { expect, test, type Page } from "@playwright/test";
 
 async function devLogin(page: Page, role: string) {
@@ -60,6 +62,31 @@ test("admin sees cohort analytics with trajectories and trends", async ({ page }
 
   const replayed = page.getByTestId("anomaly-type-row").filter({ hasText: "challenge_replayed" });
   await expect(replayed).toContainText("3");
+});
+
+test("each role's overview shows its own numbers", async ({ page }) => {
+  await devLogin(page, "admin");
+  await page.goto("/admin");
+  await expect(page.getByRole("heading", { name: "At a glance" })).toBeVisible();
+  await expect(page.getByTestId("stat-students")).toHaveText("3");
+  await expect(page.getByTestId("stat-sessions")).toHaveText("48");
+
+  await devLogin(page, "student");
+  await page.goto("/student");
+  await expect(page.getByTestId("attendance-summary")).toContainText("87.5%");
+  await expect(page.getByTestId("attendance-summary")).toContainText("42 of 48 classes attended");
+
+  await devLogin(page, "auditor");
+  await page.goto("/audit");
+  await page.getByTestId("verify-chain").click();
+  await expect(page.getByTestId("chain-status")).toContainText("Ledger chain valid", {
+    timeout: 30_000,
+  });
+  await page.getByTestId("verify-attendance-chain").click();
+  await expect(page.getByTestId("attendance-chain-status")).toContainText(
+    "Attendance chain valid",
+    { timeout: 30_000 },
+  );
 });
 
 test("early-warning scan routes alerts into the human-review inbox", async ({ page }) => {
@@ -165,7 +192,12 @@ test("reports render rolling windows with downloadable exports", async ({ page }
 
   const csvDownload = page.waitForEvent("download");
   await page.getByTestId("export-csv").click();
-  expect((await csvDownload).suggestedFilename()).toBe("sannidhi-attendance-report-weekly.csv");
+  const csv = await csvDownload;
+  expect(csv.suggestedFilename()).toBe("sannidhi-attendance-report-weekly.csv");
+  const [records, totals] = (await readFile(await csv.path(), "utf8")).split("\r\n\r\n");
+  expect(records.split("\r\n")).toHaveLength(9);
+  expect(totals).toMatch(/Aarav Patel,[^,]+,4,4,0,0,0,100%/);
+  expect(totals).toMatch(/Diya Sharma,[^,]+,4,0,0,4,0,0%/);
 
   const pdfDownload = page.waitForEvent("download");
   await page.getByTestId("export-pdf").click();

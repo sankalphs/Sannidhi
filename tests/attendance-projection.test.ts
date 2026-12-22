@@ -4,6 +4,7 @@ import {
   DEFAULT_ATTENDANCE_THRESHOLD_PERCENT,
   isAbsence,
   projectAttendanceState,
+  projectionSentence,
   summarizeAttendance,
   type AttendanceRecordState,
 } from "@/lib/attendance/projection";
@@ -228,5 +229,19 @@ describe("isAbsence", () => {
         isAbsence({ session: { status, startedAt: 1_000 }, enrolledAt: 0, attended: false }),
       ).toBe(false);
     }
+  });
+});
+
+describe("projectionSentence", () => {
+  it("covers no classes, room to miss, and a deficit", () => {
+    expect(projectionSentence(summarizeAttendance([]))).toBe("No counted classes yet.");
+    expect(
+      projectionSentence(
+        summarizeAttendance(records("verified", "verified", "verified", "verified")),
+      ),
+    ).toBe("You can miss up to 1 class.");
+    expect(projectionSentence(summarizeAttendance(records("verified", "rejected")))).toBe(
+      "Attend the next 2 classes to reach 75%.",
+    );
   });
 });

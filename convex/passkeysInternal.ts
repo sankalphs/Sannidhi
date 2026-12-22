@@ -5,7 +5,7 @@ import type { Role } from "../src/lib/auth/session";
 import { activateUserAndAcceptInvite, findPendingInviteForUser } from "./invites";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
-import { internalMutation, internalQuery, mutation } from "./_generated/server";
+import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import { requireAdminUser } from "./lib/actor";
 
 type CeremonyResult = { sid: string; expiresAt: number; role: Role };
@@ -280,6 +280,44 @@ export const completeAuthentication = internalMutation({
   },
 });
 
+/**
+ * A person's passkeys for the admin who may revoke them, newest first.
+ * `canSignInWithPassword` tells whether losing every passkey locks them out.
+ */
+export const listUserPasskeys = query({
+  args: { actorToken: v.string(), userId: v.id("users") },
+  handler: async (ctx, args) => {
+    const admin = await requireAdminUser(ctx, args.actorToken);
+    const user = await ctx.db.get(args.userId);
+    if (user === null || user.institutionId !== admin.institutionId) {
+      throw new ConvexError("user not found");
+    }
+    const [credentials, password] = await Promise.all([
+      ctx.db
+        .query("passkey_credentials")
+        .withIndex("by_user", (q) => q.eq("userId", user._id))
+        .order("desc")
+        .collect(),
+      ctx.db
+        .query("password_credentials")
+        .withIndex("by_user", (q) => q.eq("userId", user._id))
+        .first(),
+    ]);
+    return {
+      canSignInWithPassword: password !== null,
+      passkeys: credentials
+        .filter((credential) => credential.revokedAt === undefined)
+        .map((credential) => ({
+          credentialId: credential.credentialId,
+          label: credential.label ?? null,
+          createdAt: credential.createdAt,
+          lastUsedAt: credential.lastUsedAt ?? null,
+        })),
+    };
+  },
+});
+
+/** Revokes one passkey and signs out every session it opened. Admin-only, same institution. */
 export const revokeCredential = mutation({
   args: { actorToken: v.string(), credentialId: v.string() },
   handler: async (ctx, args) => {

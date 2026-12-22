@@ -34,6 +34,7 @@ test("signed-out visitors to guarded pages are sent to sign-in with a return pat
     "/student/history",
     "/student/check-in?code=abc",
     "/faculty/sessions",
+    "/faculty/sessions/past",
     "/admin/users",
     "/audit",
   ];

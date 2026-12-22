@@ -1,8 +1,10 @@
 import { api } from "../../../../../convex/_generated/api";
 import { CalendarDays } from "lucide-react";
+import Link from "next/link";
 
 import { EmptyState } from "@/components/shell/empty-state";
 import { PageHeader } from "@/components/shell/page-header";
+import { buttonVariants } from "@/components/ui/button";
 import { mintActorToken } from "@/lib/auth/actor-token";
 import { getActiveSession } from "@/lib/auth/server";
 import { getCachedConvexClient } from "@/lib/convex/server-client";
@@ -56,6 +58,14 @@ export default async function FacultySessionsPage() {
         eyebrow="Faculty panel"
         title="Class sessions"
         description="Start, monitor, and close your class sessions."
+        actions={
+          <Link
+            href="/faculty/sessions/past"
+            className={buttonVariants({ variant: "outline", size: "sm" })}
+          >
+            Past sessions
+          </Link>
+        }
       />
       <ScheduleList actorToken={actorToken} initialRows={rows} />
     </div>

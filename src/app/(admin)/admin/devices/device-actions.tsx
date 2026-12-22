@@ -15,6 +15,14 @@ const ACTION_LABEL: Record<AdminAction, string> = {
   revoke: "Revoke",
 };
 
+const CHECK_IN_EFFECT =
+  "The student cannot check in until they have an active device. Sign-in still works.";
+
+const CONFIRM_EFFECT: Record<Exclude<AdminAction, "activate">, string> = {
+  suspend: `${CHECK_IN_EFFECT} You can reactivate it later.`,
+  revoke: `${CHECK_IN_EFFECT} You cannot undo this.`,
+};
+
 /** One admin device action; suspend and revoke ask for a second click to confirm. */
 export function DeviceActionButton({
   action,
@@ -29,7 +37,6 @@ export function DeviceActionButton({
   const [pending, setPending] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const needsConfirm = action !== "activate";
 
   async function run() {
     setPending(true);
@@ -46,9 +53,10 @@ export function DeviceActionButton({
   }
 
   return (
-    <span className="flex items-center gap-2">
-      {needsConfirm && confirming ? (
+    <span className="flex flex-wrap items-center gap-2">
+      {action !== "activate" && confirming ? (
         <>
+          <span className="cell-wrap max-w-xs text-xs">{CONFIRM_EFFECT[action]}</span>
           <Button variant="destructive" size="xs" disabled={pending} onClick={run}>
             {pending ? <Loader2 className="animate-spin" /> : null}
             Confirm {action}
@@ -62,7 +70,7 @@ export function DeviceActionButton({
           variant={action === "revoke" ? "destructive" : "outline"}
           size="xs"
           disabled={pending}
-          onClick={needsConfirm ? () => setConfirming(true) : run}
+          onClick={action !== "activate" ? () => setConfirming(true) : run}
         >
           {pending ? <Loader2 className="animate-spin" /> : null}
           {label ?? ACTION_LABEL[action]}
