@@ -47,7 +47,8 @@ export default defineSchema({
     windowStartAt: v.number(),
   })
     .index("by_subjectKey", ["subjectKey"])
-    .index("by_institution", ["institutionId"]),
+    .index("by_institution", ["institutionId"])
+    .index("by_windowStartAt", ["windowStartAt"]),
 
   courses: defineTable({
     institutionId: v.id("institutions"),

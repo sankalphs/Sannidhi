@@ -12,6 +12,7 @@ import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { describeConvexError, type ErrorTranslation } from "@/lib/client/describe-error";
+import { readQueue } from "@/lib/client/offline-queue";
 
 import { LiveBoard } from "./live-board";
 import { OfflineKit } from "./offline-kit";
@@ -74,6 +75,11 @@ export function SessionControl({
 
   async function run(action: ControlAction) {
     if (pending !== null) return;
+    // Close and restart retire the key that signed this device's offline records.
+    if (action !== "pause" && (readQueue(sessionId)?.queued.length ?? 0) > 0) {
+      setError("Sync or remove the offline records on this device first (Offline capture).");
+      return;
+    }
     setPending(action);
     setError(null);
     try {
@@ -119,6 +125,7 @@ export function SessionControl({
             actorToken={actorToken}
             sessionId={sessionId}
             sessionStatus={session.status}
+            windowEndsAt={session.windowEndsAt}
             sectionId={session.sectionId}
             rows={snapshot.rows}
           />

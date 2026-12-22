@@ -16,6 +16,12 @@ crons.interval(
   internal.challenges.expireStaleChallenges,
 );
 
+crons.hourly(
+  "prune-expired-auth-rows",
+  { minuteUTC: 15 },
+  internal.maintenance.pruneExpiredAuthRows,
+);
+
 crons.daily(
   "prune-expired-audit-events",
   { hourUTC: 3, minuteUTC: 30 },
@@ -26,6 +32,7 @@ crons.daily(
   "scan-review-alerts",
   { hourUTC: 4, minuteUTC: 0 },
   internal.reviewAlerts.scanReviewAlerts,
+  {},
 );
 
 export default crons;

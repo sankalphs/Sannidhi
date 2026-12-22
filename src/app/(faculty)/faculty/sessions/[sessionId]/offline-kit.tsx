@@ -22,6 +22,7 @@ import {
   type OfflineQueueState,
   type SyncResultStatus,
 } from "@/lib/client/offline-queue";
+import { isBundleRetired } from "@/lib/offline/bundle";
 
 export type BoardSnapshot = FunctionReturnType<typeof api.classSessions.getBoard>;
 type BoardRow = BoardSnapshot["rows"][number];
@@ -39,6 +40,9 @@ const MINT_ERROR_TRANSLATIONS: ErrorTranslation = [
   { match: "session not found", message: "This session no longer exists." },
 ];
 
+const KEY_RETIRED_MESSAGE =
+  "This session was closed or restarted before these records were synced, so they can no longer sync. Note the names, then remove the records.";
+
 const SYNC_ERROR_TRANSLATIONS: ErrorTranslation = [
   {
     match: "batch_too_large",
@@ -49,6 +53,7 @@ const SYNC_ERROR_TRANSLATIONS: ErrorTranslation = [
     match: "offline_sync_window_closed",
     message: "This session ended more than 7 days ago, so its offline records can no longer sync.",
   },
+  { match: "offline_key_retired", message: KEY_RETIRED_MESSAGE },
 ];
 
 /** Server cap on syncOfflineBatch records; the client syncs in chunks of this size. */
@@ -99,12 +104,14 @@ export function OfflineKit({
   actorToken,
   sessionId,
   sessionStatus,
+  windowEndsAt,
   sectionId,
   rows,
 }: {
   actorToken: string;
   sessionId: Id<"class_sessions">;
   sessionStatus: "active" | "paused" | "closed";
+  windowEndsAt: number;
   sectionId: Id<"sections">;
   rows: BoardRow[];
 }) {
@@ -148,9 +155,14 @@ export function OfflineKit({
 
   // Only un-verified, un-queued students are attestable; a verified row needs
   // no offline attestation and an already-queued one must not be double-signed.
-  const attestable = rows.filter(
-    (row) => !queuedStudentIds.has(row.studentId) && row.state !== "verified",
-  );
+  // A closed session only uploads what the device already holds, and a bundle
+  // from before a restart holds a key the server no longer accepts.
+  const captureEnded = sessionStatus === "closed";
+  const bundleRetired = queue !== null && isBundleRetired(queue.bundle, windowEndsAt);
+  const attestable =
+    captureEnded || bundleRetired
+      ? []
+      : rows.filter((row) => !queuedStudentIds.has(row.studentId) && row.state !== "verified");
 
   async function handleMint() {
     if (minting) return;
@@ -163,7 +175,11 @@ export function OfflineKit({
       // silently destroyed by the replacement.
       const state = await mintBundle(async () => {
         const bundle = await mintOfflineBundle({ actorToken, sessionId });
-        return { sessionId: bundle.sessionId, key: bundle.key };
+        return {
+          sessionId: bundle.sessionId,
+          key: bundle.key,
+          windowEndsAt: bundle.expiresAt,
+        };
       });
       if (state === null) {
         setError(
@@ -214,6 +230,12 @@ export function OfflineKit({
 
   async function handleSync() {
     if (queue === null || queue.queued.length === 0 || syncing || busyStudentId !== null) return;
+    // Another device may hold a new key by now; the server would then answer
+    // "invalid signature" per record, which drops the names from this queue.
+    if (bundleRetired) {
+      setError(KEY_RETIRED_MESSAGE);
+      return;
+    }
     setSyncing(true);
     setError(null);
     setOutcomes(null);
@@ -265,6 +287,11 @@ export function OfflineKit({
   }
 
   const queuedCount = queue?.queued.length ?? 0;
+  // An empty bundle from an older version does not say which window it is for;
+  // with nothing queued, authorizing again is the safe answer.
+  const needsAuthorization =
+    queue === null ||
+    (queuedCount === 0 && (bundleRetired || queue.bundle.windowEndsAt === undefined));
 
   return (
     <>
@@ -309,7 +336,7 @@ export function OfflineKit({
           </p>
         ) : null}
 
-        {queue === null && outcomes === null ? (
+        {needsAuthorization && outcomes === null ? (
           <div className="mt-4 flex flex-col gap-3">
             <div className="bg-muted/40 flex items-start gap-3 rounded-lg border p-4">
               <Wifi className="text-muted-foreground mt-0.5 size-5 shrink-0" />
@@ -421,8 +448,12 @@ export function OfflineKit({
                         outcome.status === "rejected" || outcome.status === "invalid_signature",
                     )
                     ? "Queue empty — no record could be added to the session. Review the sync results below."
-                    : "Queue empty — every record synced. Mark more students or close this dialog."
-                  : "No records queued yet — mark attending students to build the offline roster."}
+                    : captureEnded
+                      ? "Queue empty — every record synced."
+                      : "Queue empty — every record synced. Mark more students or close this dialog."
+                  : captureEnded
+                    ? "No records queued. This session is closed, so no more students can be marked here."
+                    : "No records queued yet — mark attending students to build the offline roster."}
               </p>
             )}
 

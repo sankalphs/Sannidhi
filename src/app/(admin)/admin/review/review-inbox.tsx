@@ -3,6 +3,7 @@
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import { useMutation, useQuery } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
 import { Inbox } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -111,10 +112,17 @@ export function ReviewInbox({
     setScanning(true);
     setScanResult(null);
     try {
-      const result = await runScan({ actorToken });
-      setScanResult(
-        `Scan created ${result.alertsCreated} ${result.alertsCreated === 1 ? "alert" : "alerts"}`,
-      );
+      let alertsCreated = 0;
+      let cursor: string | null = null;
+      do {
+        const page: FunctionReturnType<typeof api.reviewAlerts.triggerScan> = await runScan({
+          actorToken,
+          cursor,
+        });
+        alertsCreated += page.alertsCreated;
+        cursor = page.nextCursor;
+      } while (cursor !== null);
+      setScanResult(`Scan created ${alertsCreated} ${alertsCreated === 1 ? "alert" : "alerts"}`);
       router.refresh();
     } catch {
       setScanResult("Scan failed. Please try again.");

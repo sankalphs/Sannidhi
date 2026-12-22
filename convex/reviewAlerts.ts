@@ -11,7 +11,11 @@ import {
   type ReviewAlertKind,
 } from "../src/lib/analytics";
 import { requireAdminUser, requireAnalyticsAuthority } from "./lib/actor";
-import { flaggedEventsForStudent, studentTrajectoryRecords } from "./lib/analytics_projection";
+import {
+  eventsForStudent,
+  flaggedEventsSince,
+  studentTrajectoryRecords,
+} from "./lib/analytics_projection";
 import { inScope, resolveAnalyticsScope, type AnalyticsScope } from "./lib/departmentScope";
 import { internal } from "./_generated/api";
 import { internalMutation, mutation, query } from "./_generated/server";
@@ -22,6 +26,11 @@ const MAX_ALERTS_PER_LIST = 200;
 /** Ceiling on alerts scanned per status when department scope filters most of them out. */
 const MAX_ALERT_SCAN = 500;
 const MAX_RESOLUTION_NOTE_LENGTH = 1000;
+/**
+ * Users per scan transaction. Convex allows 32,000 document reads in one, and
+ * a student with six courses costs about 600 for each term of history.
+ */
+const SCAN_PAGE_SIZE = 5;
 const ALERT_CREATED_TYPE = "analytics.review_alert_created";
 const ALERT_RESOLVED_TYPE = "analytics.review_alert_resolved";
 
@@ -32,15 +41,13 @@ export function alertLookbackMs(now: number): number {
 
 async function hasOpenAlert(
   ctx: MutationCtx,
-  args: { institutionId: Id<"institutions">; kind: ReviewAlertKind; studentId: Id<"users"> },
+  args: { kind: ReviewAlertKind; studentId: Id<"users"> },
 ): Promise<boolean> {
   const rows = await ctx.db
     .query("review_alerts")
-    .withIndex("by_institution_kind_status", (q) =>
-      q.eq("institutionId", args.institutionId).eq("kind", args.kind).eq("status", "open"),
-    )
+    .withIndex("by_student", (q) => q.eq("studentId", args.studentId))
     .collect();
-  return rows.some((row) => row.studentId === args.studentId);
+  return rows.some((row) => row.kind === args.kind && row.status === "open");
 }
 
 async function countVerificationAnomalies(
@@ -64,109 +71,124 @@ async function countVerificationAnomalies(
   return count;
 }
 
-async function proxyRowForStudent(
-  ctx: MutationCtx,
-  args: { studentId: Id<"users">; sinceMs: number },
-): Promise<ProxyAttemptRow | null> {
-  const flagged = await flaggedEventsForStudent(ctx, args);
-  if (flagged.length === 0) return null;
+function proxyRowFromEvents(
+  events: Array<Doc<"attendance_events">>,
+  sinceMs: number,
+): ProxyAttemptRow | null {
   return (
     summarizeProxyAttempts(
-      flagged.map((event) => ({
+      flaggedEventsSince(events, sinceMs).map((event) => ({
         studentId: event.studentId as string,
         reasonCodes: event.decision?.reasonCodes ?? [],
         capturedAt: event.capturedAt,
       })),
-      args.sinceMs,
+      sinceMs,
     )[0] ?? null
   );
 }
 
-async function loadStudents(ctx: MutationCtx, institutionId: Id<"institutions">) {
-  const users = await ctx.db
-    .query("users")
-    .withIndex("by_institution", (q) => q.eq("institutionId", institutionId))
-    .collect();
-  return users.filter((user) => user.role === "student" && user.status === "active");
-}
-
 /**
- * Early-warning scan over the given institutions (every institution when
- * omitted): derives investigation alerts from ledger projections only.
- * Idempotent — an open alert of the same kind for the same student is never
- * duplicated; resolving one lets the next scan re-raise it only if the
- * evidence persists.
+ * Derives one student's investigation alerts from ledger projections only.
+ * Idempotent — an open alert of the same kind is never duplicated; resolving
+ * one lets the next scan re-raise it only if the evidence persists.
  */
-export async function performScan(
-  ctx: MutationCtx,
-  institutionIds?: Array<Id<"institutions">>,
-): Promise<{
-  institutionsScanned: number;
-  alertsCreated: number;
-}> {
+async function scanStudent(ctx: MutationCtx, student: Doc<"users">): Promise<number> {
   const now = Date.now();
   const sinceMs = alertLookbackMs(now);
-  const scope =
-    institutionIds ??
-    (await ctx.db.query("institutions").collect()).map((institution) => institution._id);
+  const events = await eventsForStudent(ctx, student._id);
+  const alerts = deriveAlerts({
+    trajectory: analyzeTrajectory(
+      await studentTrajectoryRecords(ctx, { studentId: student._id, events }),
+    ),
+    proxy: proxyRowFromEvents(events, sinceMs),
+    verificationAnomalyCount: await countVerificationAnomalies(ctx, {
+      studentId: student._id,
+      sinceMs,
+    }),
+  });
 
   let alertsCreated = 0;
-  for (const institutionId of scope) {
-    const students = await loadStudents(ctx, institutionId);
-    for (const student of students) {
-      const records = await studentTrajectoryRecords(ctx, { studentId: student._id });
-      const trajectory = analyzeTrajectory(records);
-      const proxy = await proxyRowForStudent(ctx, { studentId: student._id, sinceMs });
-      const anomalyCount = await countVerificationAnomalies(ctx, {
-        studentId: student._id,
-        sinceMs,
-      });
-
-      for (const alert of deriveAlerts({
-        trajectory,
-        proxy,
-        verificationAnomalyCount: anomalyCount,
-      })) {
-        const duplicate = await hasOpenAlert(ctx, {
-          institutionId,
-          kind: alert.kind,
-          studentId: student._id,
-        });
-        if (duplicate) continue;
-        const alertId = await ctx.db.insert("review_alerts", {
-          institutionId,
-          kind: alert.kind,
-          studentId: student._id,
-          factors: alert.factors,
-          status: "open",
-          detectedAt: now,
-        });
-        await ctx.runMutation(internal.ledger.appendLedgerEvent, {
-          institutionId,
-          category: "attendance",
-          type: ALERT_CREATED_TYPE,
-          subjectUserId: student._id,
-          payload: { kind: alert.kind, factors: alert.factors, alertId },
-        });
-        alertsCreated += 1;
-      }
-    }
+  for (const alert of alerts) {
+    if (await hasOpenAlert(ctx, { kind: alert.kind, studentId: student._id })) continue;
+    const alertId = await ctx.db.insert("review_alerts", {
+      institutionId: student.institutionId,
+      kind: alert.kind,
+      studentId: student._id,
+      factors: alert.factors,
+      status: "open",
+      detectedAt: now,
+    });
+    await ctx.runMutation(internal.ledger.appendLedgerEvent, {
+      institutionId: student.institutionId,
+      category: "attendance",
+      type: ALERT_CREATED_TYPE,
+      subjectUserId: student._id,
+      payload: { kind: alert.kind, factors: alert.factors, alertId },
+    });
+    alertsCreated += 1;
   }
-
-  return { institutionsScanned: scope.length, alertsCreated };
+  return alertsCreated;
 }
 
+type ScanPageResult = { alertsCreated: number; nextCursor: string | null };
+
+/**
+ * One page of the early-warning scan, over one institution or (without
+ * `institutionId`) over all of them. Pass `nextCursor` back until it is null.
+ */
+async function scanPage(
+  ctx: MutationCtx,
+  args: { institutionId?: Id<"institutions">; cursor?: string | null },
+): Promise<ScanPageResult> {
+  const { institutionId } = args;
+  const users = ctx.db.query("users");
+  const page = await (
+    institutionId === undefined
+      ? users
+      : users.withIndex("by_institution", (q) => q.eq("institutionId", institutionId))
+  ).paginate({ cursor: args.cursor ?? null, numItems: SCAN_PAGE_SIZE });
+
+  let alertsCreated = 0;
+  for (const user of page.page) {
+    if (user.role !== "student" || user.status !== "active") continue;
+    alertsCreated += await scanStudent(ctx, user);
+  }
+  return { alertsCreated, nextCursor: page.isDone ? null : page.continueCursor };
+}
+
+/** The background scan. Each run handles one page of users and schedules the next. */
 export const scanReviewAlerts = internalMutation({
-  args: {},
-  handler: async (ctx) => performScan(ctx),
+  args: { institutionId: v.optional(v.id("institutions")), cursor: v.optional(v.string()) },
+  handler: async (ctx, args): Promise<ScanPageResult> => {
+    const result = await scanPage(ctx, args);
+    if (result.nextCursor !== null) {
+      await ctx.scheduler.runAfter(0, internal.reviewAlerts.scanReviewAlerts, {
+        ...args,
+        cursor: result.nextCursor,
+      });
+    }
+    return result;
+  },
 });
 
-/** Manual trigger scoped to the caller's institution; shares the core with the daily cron. */
+/**
+ * One page of a manual scan of the caller's institution. Start with
+ * `cursor: null` and call again until `nextCursor` is null. A frontend from
+ * before paging sends no cursor and calls once; its scan finishes in the
+ * background.
+ */
 export const triggerScan = mutation({
-  args: { actorToken: v.string() },
-  handler: async (ctx, args) => {
-    const caller = await requireAdminUser(ctx, args.actorToken);
-    return performScan(ctx, [caller.institutionId]);
+  args: { actorToken: v.string(), cursor: v.optional(v.union(v.string(), v.null())) },
+  handler: async (ctx, args): Promise<ScanPageResult> => {
+    const { institutionId } = await requireAdminUser(ctx, args.actorToken);
+    const result = await scanPage(ctx, { institutionId, cursor: args.cursor });
+    if (args.cursor === undefined && result.nextCursor !== null) {
+      await ctx.scheduler.runAfter(0, internal.reviewAlerts.scanReviewAlerts, {
+        institutionId,
+        cursor: result.nextCursor,
+      });
+    }
+    return result;
   },
 });
 

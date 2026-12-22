@@ -12,6 +12,9 @@ const MAX_CHALLENGE_PRUNES_PER_RUN = 200;
 const MAX_SESSION_AUTOCLOSES_PER_RUN = 100;
 const MAX_AUDIT_PRUNES_PER_RUN = 200;
 const BATCH_SIZE = 50;
+const MAX_AUTH_PRUNES_PER_TABLE = 500;
+/** Expired sign-in rows are kept this long, so a sweep can never race a ceremony in progress. */
+const AUTH_ROW_GRACE_MS = MS_PER_DAY;
 
 const DEFAULT_AUDIT_RETENTION_DAYS = 730;
 
@@ -54,9 +57,8 @@ export const expireStaleChallenges = internalMutation({
         await ctx.db.patch(session._id, {
           status: "closed",
           closedAt: now,
-          // Auto-close ends offline capture too: the bundle key dies with
-          // the window so a stale device copy can no longer append rows.
-          offlineKey: undefined,
+          // offlineKey stays: a faculty device that was offline for the whole
+          // class syncs after this, until OFFLINE_SYNC_GRACE_MS runs out.
         });
         // Auto-close has no actor; every faculty-driven transition carries one.
         await ctx.runMutation(internal.ledger.appendLedgerEvent, {
@@ -80,16 +82,50 @@ export const expireStaleChallenges = internalMutation({
 });
 
 /**
+ * Deletes sign-in rows that can no longer be used: expired WebAuthn challenges,
+ * expired sessions and finished password throttle windows. Signed-out visitors
+ * create the first and last kind, so without this they grow without limit.
+ */
+export const pruneExpiredAuthRows = internalMutation({
+  args: {},
+  handler: async (ctx): Promise<{ deleted: number }> => {
+    const cutoff = Date.now() - AUTH_ROW_GRACE_MS;
+    const batches = await Promise.all([
+      ctx.db
+        .query("auth_challenges")
+        .withIndex("by_expiresAt", (q) => q.lt("expiresAt", cutoff))
+        .take(MAX_AUTH_PRUNES_PER_TABLE),
+      ctx.db
+        .query("sessions")
+        .withIndex("by_expiresAt", (q) => q.lt("expiresAt", cutoff))
+        .take(MAX_AUTH_PRUNES_PER_TABLE),
+      ctx.db
+        .query("password_login_attempts")
+        .withIndex("by_windowStartAt", (q) => q.lt("windowStartAt", cutoff))
+        .take(MAX_AUTH_PRUNES_PER_TABLE),
+    ]);
+    const rows = batches.flat();
+    for (const row of rows) await ctx.db.delete(row._id);
+
+    if (batches.some((batch) => batch.length === MAX_AUTH_PRUNES_PER_TABLE)) {
+      await ctx.scheduler.runAfter(0, internal.maintenance.pruneExpiredAuthRows, {});
+    }
+    return { deleted: rows.length };
+  },
+});
+
+/**
  * Retention sweep for both audit chains (event_ledger + attendance_events).
  * Each institution's effective retention (its institution-scope policy's
  * retentionDays, else the env horizon) sets a per-institution cutoff; rows are
- * deleted oldest-first, capped globally per run so a backlog drains across
- * days without blowing mutation limits. Chain verifiers treat the oldest
+ * deleted oldest-first, capped per run to stay inside mutation limits. A run
+ * that leaves expired rows behind schedules the next one at once: a college
+ * writes far more rows a day than one run deletes. Chain verifiers treat the oldest
  * surviving row as a fresh anchor once history is pruned from underneath it.
  */
 export const pruneExpiredAuditEvents = internalMutation({
   args: {},
-  handler: async (ctx) => {
+  handler: async (ctx): Promise<{ prunedLedgerEvents: number; prunedAttendanceEvents: number }> => {
     const now = Date.now();
     // Env read stays in the handler so runs pick up the current value, not an import-time snapshot.
     const envRetentionDays = parseTtlMs(
@@ -108,11 +144,6 @@ export const pruneExpiredAuditEvents = internalMutation({
       })),
       envRetentionDays,
     });
-    const institutionCutoffs = retentionTable.map((entry) => ({
-      institutionId: entry.institutionId,
-      retentionDays: entry.retentionDays,
-    }));
-
     // Sweep per institution with that institution's own cutoff. One
     // institution's kept (long-retention) rows can never front-run another
     // institution's prunable rows, so retention can't be starved by table
@@ -129,6 +160,7 @@ export const pruneExpiredAuditEvents = internalMutation({
 
     let prunedLedgerEvents = 0;
     let prunedAttendanceEvents = 0;
+    let backlog = false;
 
     for (let offset = 0; offset < retentionTable.length; offset += 1) {
       const entry = retentionTable[(startIndex + offset) % retentionTable.length];
@@ -146,6 +178,7 @@ export const pruneExpiredAuditEvents = internalMutation({
             q.eq("institutionId", institutionId).lt("createdAt", ledgerCutoff),
           )
           .take(ledgerQuota);
+        backlog ||= range.length === ledgerQuota;
         for (const row of range) {
           await ctx.db.delete(row._id);
           prunedLedgerEvents += 1;
@@ -163,6 +196,7 @@ export const pruneExpiredAuditEvents = internalMutation({
             q.eq("institutionId", institutionId).lt("capturedAt", ledgerCutoff),
           )
           .take(attendanceQuota);
+        backlog ||= range.length === attendanceQuota;
         for (const row of range) {
           await ctx.db.delete(row._id);
           prunedAttendanceEvents += 1;
@@ -177,12 +211,9 @@ export const pruneExpiredAuditEvents = internalMutation({
       }
     }
 
-    return {
-      prunedLedgerEvents,
-      prunedAttendanceEvents,
-      ledgerRemaining: prunedLedgerEvents >= MAX_AUDIT_PRUNES_PER_RUN,
-      attendanceRemaining: prunedAttendanceEvents >= MAX_AUDIT_PRUNES_PER_RUN,
-      institutionCutoffs,
-    };
+    if (backlog) {
+      await ctx.scheduler.runAfter(0, internal.maintenance.pruneExpiredAuditEvents, {});
+    }
+    return { prunedLedgerEvents, prunedAttendanceEvents };
   },
 });

@@ -358,8 +358,8 @@ export const close = mutation({
     if (session.status !== "active" && session.status !== "paused") {
       throw new ConvexError("session_already_closed");
     }
-    // Closing ends offline capture too: the bundle key dies with the window
-    // so a stale device copy can no longer append attendance rows.
+    // Closing by hand ends offline capture too: the bundle key is retired so a
+    // stale device copy can no longer append attendance rows.
     await ctx.db.patch(session._id, {
       status: "closed",
       closedAt: Date.now(),
