@@ -19,11 +19,7 @@ export type StoredChallengeState = {
 };
 
 export type SessionContextState = {
-  institutionId: string;
   sessionId: string;
-  courseId: string;
-  sectionId: string;
-  venueId: string;
   windowEndsAt: number;
   status: "active" | "paused" | "closed";
 };
@@ -52,7 +48,7 @@ export async function classifyRedeem(args: ClassifyArgs): Promise<RedeemOutcome>
     return { verdict: "malformed", reasonCodes: [verified.reasonCode] };
   }
   const payload = verified.payload;
-  if (payload.exp <= now) {
+  if (payload.expiresAt <= now) {
     return { verdict: "expired", reasonCodes: ["challenge_expired"] };
   }
   if (session.status !== "active") {
@@ -61,14 +57,8 @@ export async function classifyRedeem(args: ClassifyArgs): Promise<RedeemOutcome>
       reasonCodes: [session.status === "paused" ? "session_paused" : "session_closed"],
     };
   }
-  const mismatchReasonCodes: string[] = [];
-  if (payload.iid !== session.institutionId) mismatchReasonCodes.push("institution_mismatch");
-  if (payload.sid !== session.sessionId) mismatchReasonCodes.push("session_mismatch");
-  if (payload.cs !== session.courseId) mismatchReasonCodes.push("course_mismatch");
-  if (payload.sec !== session.sectionId) mismatchReasonCodes.push("section_mismatch");
-  if (payload.ven !== session.venueId) mismatchReasonCodes.push("venue_mismatch");
-  if (mismatchReasonCodes.length > 0) {
-    return { verdict: "wrong_session", reasonCodes: mismatchReasonCodes };
+  if (payload.sessionId !== session.sessionId) {
+    return { verdict: "wrong_session", reasonCodes: ["session_mismatch"] };
   }
   if (now >= session.windowEndsAt) {
     return { verdict: "expired", reasonCodes: ["session_window_closed"] };
@@ -79,7 +69,7 @@ export async function classifyRedeem(args: ClassifyArgs): Promise<RedeemOutcome>
   if (stored.consumedAt !== undefined) {
     return { verdict: "replayed", reasonCodes: ["nonce_reused"] };
   }
-  if (stored.nonceHash !== (await nonceDigest(payload.n))) {
+  if (stored.nonceHash !== (await nonceDigest(payload.nonce))) {
     return { verdict: "replayed", reasonCodes: ["nonce_mismatch"] };
   }
   return { verdict: "valid", reasonCodes: [] };

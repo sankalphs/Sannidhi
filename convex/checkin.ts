@@ -257,13 +257,13 @@ export const redeemChallenge = mutation({
 
     const payload = verified.payload;
     try {
-      session = await ctx.db.get(payload.sid as Id<"class_sessions">);
+      session = await ctx.db.get(payload.sessionId as Id<"class_sessions">);
     } catch {
       session = null;
     }
 
     // Cross-tenant gate before any write: the caller's institution must match
-    // the token's institution. Foreign callers learn nothing and write nothing.
+    // the session's institution. Foreign callers learn nothing and write nothing.
     if (session === null || caller.institutionId !== session.institutionId) {
       if (caller.role !== "student") {
         return fail({ kind: "failed", verdict: "wrong_session", reasonCodes: ["not_enrolled"] });
@@ -300,20 +300,6 @@ export const redeemChallenge = mutation({
       .first();
     if (enrollment === null) {
       return fail({ kind: "failed", verdict: "wrong_session", reasonCodes: ["not_enrolled"] });
-    }
-
-    if (session.institutionId !== payload.iid) {
-      await appendFailure(
-        "wrong_session",
-        ["session_mismatch"],
-        await nonceDigest(payload.n),
-        session._id,
-      );
-      return fail({
-        kind: "failed",
-        verdict: "wrong_session",
-        reasonCodes: ["session_mismatch"],
-      });
     }
 
     // (session, student) idempotency: once a decision state is settled for
@@ -362,7 +348,7 @@ export const redeemChallenge = mutation({
       };
     }
 
-    const nonceHash = await nonceDigest(payload.n);
+    const nonceHash = await nonceDigest(payload.nonce);
     const storedDoc = await ctx.db
       .query("session_challenges")
       .withIndex("by_nonceHash", (q) => q.eq("nonceHash", nonceHash))
@@ -392,11 +378,7 @@ export const redeemChallenge = mutation({
             }
           : undefined,
       session: {
-        institutionId: session.institutionId,
         sessionId: session._id,
-        courseId: session.courseId,
-        sectionId: session.sectionId,
-        venueId: session.venueId,
         windowEndsAt: session.windowEndsAt,
         status: session.status,
       } satisfies SessionContextState,

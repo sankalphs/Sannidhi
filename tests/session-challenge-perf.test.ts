@@ -18,11 +18,7 @@ describe("session challenge classroom scale", () => {
     const startedAt = Date.now();
     const store = new Map<string, StoredChallengeState>();
     const session: SessionContextState = {
-      institutionId: "inst-1",
       sessionId: "perf-session",
-      courseId: "course-1",
-      sectionId: "sec-1",
-      venueId: "venue-1",
       windowEndsAt: T0 + 45 * 60 * 1000,
       status: "active",
     };
@@ -30,10 +26,6 @@ describe("session challenge classroom scale", () => {
       Array.from({ length: CLASS_SIZE }, () =>
         mintChallengeToken({
           sessionId: "perf-session",
-          institutionId: "inst-1",
-          courseId: "course-1",
-          sectionId: "sec-1",
-          venueId: "venue-1",
           now: T0,
         }),
       ),
@@ -49,7 +41,7 @@ describe("session challenge classroom scale", () => {
     const firstPassNow = T0 + 1000;
     for (const row of minted) {
       const verified = await verifyChallengeToken(row.token);
-      const digest = verified.ok ? await nonceDigest(verified.payload.n) : "";
+      const digest = verified.ok ? await nonceDigest(verified.payload.nonce) : "";
       const outcome = await classifyRedeem({
         verified,
         stored: store.get(digest),
@@ -66,7 +58,7 @@ describe("session challenge classroom scale", () => {
     expect(validCount).toBe(CLASS_SIZE);
     for (const row of minted) {
       const verified = await verifyChallengeToken(row.token);
-      const digest = verified.ok ? await nonceDigest(verified.payload.n) : "";
+      const digest = verified.ok ? await nonceDigest(verified.payload.nonce) : "";
       const outcome = await classifyRedeem({
         verified,
         stored: store.get(digest),

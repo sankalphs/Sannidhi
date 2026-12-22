@@ -16,18 +16,6 @@ const roleValidator = v.union(
 
 const statusValidator = v.union(v.literal("invited"), v.literal("active"), v.literal("suspended"));
 
-/** Superseded by searchDirectory; kept only so the previous frontend works while a deploy rolls out. */
-export const listUsers = query({
-  args: { actorToken: v.string() },
-  handler: async (ctx, args) => {
-    const admin = await requireAdminUser(ctx, args.actorToken);
-    return ctx.db
-      .query("users")
-      .withIndex("by_institution", (q) => q.eq("institutionId", admin.institutionId))
-      .collect();
-  },
-});
-
 const DIRECTORY_PAGE_SIZE = 50;
 
 /**

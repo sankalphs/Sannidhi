@@ -1,14 +1,10 @@
 import { SESSION_CHALLENGE_TTL_MS } from "./config";
-import { bytesToBase64url, type ChallengePayload, signChallengeToken } from "./signer";
+import { bytesToBase64url, signChallengeToken } from "./signer";
 
 const NONCE_BYTES = 16;
 
 export type MintInput = {
   sessionId: string;
-  institutionId: string;
-  courseId: string;
-  sectionId: string;
-  venueId: string;
   now: number;
 };
 
@@ -23,17 +19,8 @@ export async function mintChallengeToken(input: MintInput): Promise<MintOutput> 
   const nonceBytes = crypto.getRandomValues(new Uint8Array(NONCE_BYTES));
   const nonce = bytesToBase64url(nonceBytes);
   const expiresAt = input.now + SESSION_CHALLENGE_TTL_MS;
-  const payload: ChallengePayload = {
-    sid: input.sessionId,
-    iid: input.institutionId,
-    cs: input.courseId,
-    sec: input.sectionId,
-    ven: input.venueId,
-    exp: expiresAt,
-    n: nonce,
-  };
   return {
-    token: await signChallengeToken(payload),
+    token: await signChallengeToken({ sessionId: input.sessionId, expiresAt, nonce }),
     nonce,
     nonceHash: await nonceDigest(nonce),
     expiresAt,

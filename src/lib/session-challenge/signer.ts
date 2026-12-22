@@ -1,15 +1,12 @@
-const KEY_DOMAIN = "sannidhi:session-challenge:v1";
+const KEY_DOMAIN = "sannidhi:session-challenge:v2";
 
-const BASE64URL_PATTERN = /^[A-Za-z0-9_-]+$/;
+const TOKEN_PART = /^[A-Za-z0-9_-]+$/;
 
+/** What a check-in code proves: which class session showed it, until when, and which code it was. */
 export type ChallengePayload = {
-  sid: string;
-  iid: string;
-  cs: string;
-  sec: string;
-  ven: string;
-  exp: number;
-  n: string;
+  sessionId: string;
+  expiresAt: number;
+  nonce: string;
 };
 
 export type SignedChallengeVerification =
@@ -63,24 +60,6 @@ export function bytesToBase64url(bytes: Uint8Array): string {
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-function base64urlToBytes(value: string): Uint8Array {
-  const padded = value.replace(/-/g, "+").replace(/_/g, "/");
-  const binary = atob(padded + "=".repeat((4 - (padded.length % 4)) % 4));
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i += 1) {
-    bytes[i] = binary.charCodeAt(i);
-  }
-  return bytes;
-}
-
-function safeBase64urlDecode(value: string): Uint8Array | null {
-  try {
-    return base64urlToBytes(value);
-  } catch {
-    return null;
-  }
-}
-
 function timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean {
   if (a.length !== b.length) {
     return false;
@@ -103,68 +82,28 @@ async function signPayloadString(payloadString: string): Promise<string> {
   return bytesToBase64url(mac);
 }
 
+/**
+ * `sessionId.expiry.nonce.signature`, with the expiry in base 36. The token is
+ * the QR code's content, so every character makes the code denser: course,
+ * section and venue are not in it because the session row already fixes them.
+ */
 export async function signChallengeToken(payload: ChallengePayload): Promise<string> {
-  const payloadString = JSON.stringify(payload);
-  const encodedPayload = bytesToBase64url(new TextEncoder().encode(payloadString));
-  return `${encodedPayload}.${await signPayloadString(payloadString)}`;
-}
-
-function isNonEmptyString(value: unknown): value is string {
-  return typeof value === "string" && value.length > 0;
-}
-
-function isChallengePayload(value: unknown): value is ChallengePayload {
-  if (value === null || typeof value !== "object") {
-    return false;
-  }
-  const candidate = value as Record<string, unknown>;
-  return (
-    isNonEmptyString(candidate.sid) &&
-    isNonEmptyString(candidate.iid) &&
-    isNonEmptyString(candidate.cs) &&
-    isNonEmptyString(candidate.sec) &&
-    isNonEmptyString(candidate.ven) &&
-    typeof candidate.exp === "number" &&
-    Number.isFinite(candidate.exp) &&
-    isNonEmptyString(candidate.n)
-  );
+  const signed = [payload.sessionId, payload.expiresAt.toString(36), payload.nonce].join(".");
+  return `${signed}.${await signPayloadString(signed)}`;
 }
 
 export async function verifyChallengeSignature(
   token: string,
 ): Promise<SignedChallengeVerification> {
   const parts = token.split(".");
-  if (parts.length !== 2) {
+  if (parts.length !== 4 || !parts.every((part) => TOKEN_PART.test(part))) {
     return { ok: false, reasonCode: "token_malformed" };
   }
-  const encodedPayload = parts[0];
-  const signature = parts[1];
-  if (!BASE64URL_PATTERN.test(encodedPayload) || !BASE64URL_PATTERN.test(signature)) {
-    return { ok: false, reasonCode: "token_malformed" };
-  }
-  const payloadBytes = safeBase64urlDecode(encodedPayload);
-  const provided = safeBase64urlDecode(signature);
-  if (payloadBytes === null || provided === null) {
-    return { ok: false, reasonCode: "token_malformed" };
-  }
-  const payloadString = new TextDecoder().decode(payloadBytes);
-  let expected: Uint8Array;
-  try {
-    expected = base64urlToBytes(await signPayloadString(payloadString));
-  } catch {
-    return { ok: false, reasonCode: "token_malformed" };
-  }
-  if (!timingSafeEqual(provided, expected)) {
+  const [sessionId, expiry, nonce, signature] = parts;
+  const expected = await signPayloadString([sessionId, expiry, nonce].join("."));
+  const encoder = new TextEncoder();
+  if (!timingSafeEqual(encoder.encode(signature), encoder.encode(expected))) {
     return { ok: false, reasonCode: "signature_invalid" };
   }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(payloadString);
-  } catch {
-    return { ok: false, reasonCode: "payload_invalid" };
-  }
-  if (!isChallengePayload(parsed)) {
-    return { ok: false, reasonCode: "payload_invalid" };
-  }
-  return { ok: true, payload: parsed };
+  return { ok: true, payload: { sessionId, expiresAt: Number.parseInt(expiry, 36), nonce } };
 }

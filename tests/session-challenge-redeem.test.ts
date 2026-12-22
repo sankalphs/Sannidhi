@@ -19,9 +19,7 @@ type ClassificationCase = {
   name: string;
   now?: number;
   status?: SessionContextState["status"];
-  bindings?: Partial<
-    Pick<SessionContextState, "institutionId" | "sessionId" | "courseId" | "sectionId" | "venueId">
-  >;
+  sessionId?: string;
   stored?: StoredVariant;
   token?: string;
   verdict: RedeemOutcome["verdict"];
@@ -32,10 +30,6 @@ function buildFixture() {
   return (async () => {
     const minted = await mintChallengeToken({
       sessionId: "sess-1",
-      institutionId: "inst-1",
-      courseId: "course-1",
-      sectionId: "sec-1",
-      venueId: "venue-1",
       now: T0,
     });
     const verified = await verifyChallengeToken(minted.token);
@@ -46,11 +40,7 @@ function buildFixture() {
       expiresAt: minted.expiresAt,
     };
     const session: SessionContextState = {
-      institutionId: "inst-1",
       sessionId: "sess-1",
-      courseId: "course-1",
-      sectionId: "sec-1",
-      venueId: "venue-1",
       windowEndsAt: T0 + 30 * 1000,
       status: "active",
     };
@@ -93,34 +83,10 @@ const CASES: ClassificationCase[] = [
     reasonCodes: ["session_closed"],
   },
   {
-    name: "rejects an institution binding mismatch",
-    bindings: { institutionId: "inst-other" },
-    verdict: "wrong_session",
-    reasonCodes: ["institution_mismatch"],
-  },
-  {
     name: "rejects a class session binding mismatch",
-    bindings: { sessionId: "sess-other" },
+    sessionId: "sess-other",
     verdict: "wrong_session",
     reasonCodes: ["session_mismatch"],
-  },
-  {
-    name: "rejects a course binding mismatch",
-    bindings: { courseId: "course-other" },
-    verdict: "wrong_session",
-    reasonCodes: ["course_mismatch"],
-  },
-  {
-    name: "rejects a section binding mismatch",
-    bindings: { sectionId: "sec-other" },
-    verdict: "wrong_session",
-    reasonCodes: ["section_mismatch"],
-  },
-  {
-    name: "rejects a venue binding mismatch",
-    bindings: { venueId: "venue-other" },
-    verdict: "wrong_session",
-    reasonCodes: ["venue_mismatch"],
   },
   {
     name: "expires at the session window boundary while the TTL is still live",
@@ -160,7 +126,7 @@ describe("session challenge redeem classification", () => {
     const session: SessionContextState = {
       ...fixture.session,
       ...(testCase.status !== undefined ? { status: testCase.status } : {}),
-      ...(testCase.bindings ?? {}),
+      ...(testCase.sessionId !== undefined ? { sessionId: testCase.sessionId } : {}),
     };
     const verified =
       testCase.token === undefined ? fixture.verified : await verifyChallengeToken(testCase.token);
@@ -185,21 +151,5 @@ describe("session challenge redeem classification", () => {
     });
     expect(outcome.verdict).toBe("malformed");
     expect(outcome.reasonCodes).toEqual(["signature_invalid"]);
-  });
-
-  it("collects every binding mismatch into one wrong_session outcome", async () => {
-    const fixture = await buildFixture();
-    const outcome = await classifyRedeem({
-      verified: fixture.verified,
-      stored: fixture.stored,
-      session: {
-        ...fixture.session,
-        courseId: "course-other",
-        venueId: "venue-other",
-      },
-      now: T0 + 1000,
-    });
-    expect(outcome.verdict).toBe("wrong_session");
-    expect(outcome.reasonCodes).toEqual(["course_mismatch", "venue_mismatch"]);
   });
 });
