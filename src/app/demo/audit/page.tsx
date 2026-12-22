@@ -106,7 +106,7 @@ export default function DemoAuditPage() {
         </h2>
         {/* Focusable so keyboard users can scroll the table on narrow screens. */}
         <div
-          className="focus-visible:ring-ring relative overflow-x-auto rounded-xl border focus-visible:ring-2 focus-visible:outline-none"
+          className="focus-visible:ring-ring relative overflow-x-auto rounded-xl border focus-visible:ring-2 focus-visible:outline-hidden"
           tabIndex={0}
           role="region"
           aria-labelledby="demo-ledger-heading"
