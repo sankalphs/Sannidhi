@@ -185,7 +185,7 @@ export default function DemoFacultyPage() {
             <h2 id="demo-board-heading" className="text-lg font-semibold">
               Live board
             </h2>
-            <div className="overflow-x-auto rounded-xl border">
+            <div className="relative overflow-x-auto rounded-xl border">
               <table className="w-full text-sm" data-testid="demo-board">
                 <thead className="bg-muted/50 text-left">
                   <tr>

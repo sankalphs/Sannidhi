@@ -104,7 +104,13 @@ export default function DemoAuditPage() {
         <h2 id="demo-ledger-heading" className="text-lg font-semibold">
           Latest {Math.min(SHOWN_EVENTS, state.ledger.length)} events
         </h2>
-        <div className="overflow-x-auto rounded-xl border">
+        {/* Focusable so keyboard users can scroll the table on narrow screens. */}
+        <div
+          className="focus-visible:ring-ring relative overflow-x-auto rounded-xl border focus-visible:ring-2 focus-visible:outline-none"
+          tabIndex={0}
+          role="region"
+          aria-labelledby="demo-ledger-heading"
+        >
           <table className="w-full text-sm" data-testid="demo-ledger">
             <thead className="bg-muted/50 text-left">
               <tr>

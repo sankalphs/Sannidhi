@@ -91,17 +91,71 @@ test("the demo runs every role without touching the backend or the session", asy
   expect(session?.value).toBe("real-session-token");
 });
 
+test("a reviewed check-in shows the admin's verdict to the student", async ({ page }) => {
+  await page.goto("/demo/student");
+  await page.getByTestId("demo-scenario-revoked_phone").check();
+  await page.getByTestId("demo-scan").click();
+  await expect(page.getByTestId("checkin-outcome")).toBeVisible();
+  await expect(page.getByTestId("demo-reviewed")).toHaveCount(0);
+
+  // The live attempt is the newest item in the inbox.
+  await page.getByRole("link", { name: "Admin", exact: true }).first().click();
+  await expect(page).toHaveURL(/\/demo\/admin$/);
+  const mine = page
+    .getByTestId("demo-review-list")
+    .locator("> li")
+    .filter({ hasText: "Aarav Patel" })
+    .first();
+  await mine.getByTestId("demo-review-present").click();
+
+  await page.getByRole("link", { name: "Student", exact: true }).first().click();
+  await expect(page).toHaveURL(/\/demo\/student$/);
+  await expect(page.getByTestId("demo-reviewed")).toContainText("marked present");
+  // The original decision stays visible as evidence.
+  await expect(page.getByTestId("checkin-outcome")).toBeVisible();
+});
+
+const DEMO_PATHS = ["/demo", "/demo/student", "/demo/faculty", "/demo/admin", "/demo/audit"];
+
+async function expectNoSeriousAxeViolations(page: Page, path: string): Promise<void> {
+  // The ledger seals in the background; scan once the page has settled.
+  if (path === "/demo/audit") await expect(page.getByTestId("demo-tamper")).toBeEnabled();
+  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
+  const serious = results.violations.filter(
+    (violation) => violation.impact === "critical" || violation.impact === "serious",
+  );
+  const summary = serious.map((violation) => `${violation.id}(${violation.impact})`).join(", ");
+  expect(serious, `${path} axe violations: ${summary}`).toEqual([]);
+}
+
 test("demo screens pass an axe serious/critical scan", async ({ page }) => {
-  for (const path of ["/demo", "/demo/student", "/demo/faculty", "/demo/admin", "/demo/audit"]) {
+  for (const path of DEMO_PATHS) {
     await page.goto(path);
     await expect(page.getByTestId("demo-banner")).toBeVisible();
-    // The ledger seals in the background; scan once the page has settled.
-    if (path === "/demo/audit") await expect(page.getByTestId("demo-tamper")).toBeEnabled();
-    const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
-    const serious = results.violations.filter(
-      (violation) => violation.impact === "critical" || violation.impact === "serious",
-    );
-    const summary = serious.map((violation) => `${violation.id}(${violation.impact})`).join(", ");
-    expect(serious, `${path} axe violations: ${summary}`).toEqual([]);
+    await expectNoSeriousAxeViolations(page, path);
   }
+});
+
+test.describe("at phone width", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("demo screens fit the screen and pass axe", async ({ page }) => {
+    for (const path of DEMO_PATHS) {
+      await page.goto(path);
+      await expect(page.getByTestId("demo-banner")).toBeVisible();
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(overflow, `${path} scrolls sideways by ${overflow}px`).toBeLessThanOrEqual(0);
+      await expectNoSeriousAxeViolations(page, path);
+    }
+  });
+
+  test("the menu switches roles", async ({ page }) => {
+    await page.goto("/demo/student");
+    await page.getByRole("button", { name: "Open navigation menu" }).click();
+    await page.getByRole("link", { name: "Faculty", exact: true }).click();
+    await expect(page).toHaveURL(/\/demo\/faculty$/);
+    await expect(page.getByTestId("demo-qr")).toBeVisible();
+  });
 });

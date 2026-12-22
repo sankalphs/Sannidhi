@@ -1,6 +1,6 @@
 # Sannidhi — handoff
 
-Snapshot: 2026-12-22. `main` at `a72e9a7` plus the production-readiness pass.
+Snapshot: 2026-12-22. `main` at `21b1459`: production readiness (PR #38) and demo mode (PR #39) merged.
 
 ## State of the work
 
@@ -34,7 +34,7 @@ Snapshot: 2026-12-22. `main` at `a72e9a7` plus the production-readiness pass.
 
 1. Convex env: set `SANNIDHI_OPERATOR_EMAILS` to the people who review onboarding requests. Never set `SANNIDHI_TEST_FIXTURES` in production.
 2. Deploy Convex together with, or after, the Next app: `bun run build` deploys both when `CONVEX_DEPLOY_KEY` is set.
-3. Exemption requests filed before PR #37 have no session and show only in admin review. Clear any still open (production runs `a72e9a7`, after PR #37).
+3. Exemption requests filed before PR #37 have no session and show only in admin review. Clear any still open (production runs `21b1459`, after PR #37).
 4. Production setup is in the README, "Production setup".
 
 ## Local environment notes
