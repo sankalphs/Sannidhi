@@ -23,6 +23,7 @@ import { formatInstitutionDateTime } from "@/lib/format/datetime";
 import { explainDecision } from "@/lib/risk";
 
 import { useDemo } from "../demo-provider";
+import { RecordStamp } from "../record-stamp";
 
 function StepUpCard({ record }: { record: DemoRecord }) {
   const { dispatch } = useDemo();
@@ -98,6 +99,19 @@ export default function DemoStudentPage() {
   } else if (record !== undefined) {
     checkIn = (
       <div className="flex flex-col gap-3">
+        {record.reviewed !== undefined ? (
+          <Card data-testid="demo-reviewed">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-3">
+                <RecordStamp state={record.state} />
+                Faculty review: marked {record.reviewed}
+              </CardTitle>
+              <CardDescription>
+                This settles the check-in. The original decision below stays as evidence.
+              </CardDescription>
+            </CardHeader>
+          </Card>
+        ) : null}
         <OutcomeScreen
           outcome={{
             kind: "success",

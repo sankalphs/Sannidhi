@@ -56,6 +56,8 @@ export type DemoRecord = {
   decision: Decision;
   at: number;
   note?: string;
+  /** Set when an admin settles a flagged record; `decision` stays as the original evidence. */
+  reviewed?: "present" | "absent";
 };
 
 export type DemoLedgerEvent = {
@@ -487,7 +489,14 @@ function manualVerify(
       ...state,
       records: state.records.map((candidate) =>
         candidate.id === existing.id
-          ? { ...candidate, state: "verified", decision, at: now, note: trimmed }
+          ? {
+              ...candidate,
+              state: "verified",
+              decision,
+              at: now,
+              note: trimmed,
+              reviewed: undefined,
+            }
           : candidate,
       ),
     };
@@ -523,7 +532,9 @@ function review(
     {
       ...state,
       records: state.records.map((candidate) =>
-        candidate.id === recordId ? { ...candidate, state: nextState, at: now } : candidate,
+        candidate.id === recordId
+          ? { ...candidate, state: nextState, at: now, reviewed: verdict }
+          : candidate,
       ),
     },
     {
@@ -555,13 +566,32 @@ function startSession(state: DemoState, courseId: string, now: number): DemoStat
   );
 }
 
+/** Closing a class sends unfinished step-ups to the review inbox, so none stay pending. */
 function closeSession(state: DemoState, sessionId: string, now: number): DemoState {
   const session = state.sessions.find((candidate) => candidate.id === sessionId);
   if (session === undefined || session.status !== "active") return state;
+  let next: DemoState = state;
+  for (const record of state.records) {
+    if (record.sessionId !== sessionId || record.state !== "step_up") continue;
+    next = appendEvent(
+      {
+        ...next,
+        records: next.records.map((candidate) =>
+          candidate.id === record.id ? { ...candidate, state: "flagged", at: now } : candidate,
+        ),
+      },
+      {
+        category: "attendance",
+        type: "attendance.stepup_expired",
+        subjectUserId: record.studentId,
+        payload: { sessionId, from: "step_up", to: "flagged" },
+      },
+    );
+  }
   return appendEvent(
     {
-      ...state,
-      sessions: state.sessions.map((candidate) =>
+      ...next,
+      sessions: next.sessions.map((candidate) =>
         candidate.id === sessionId ? { ...candidate, status: "closed", closedAt: now } : candidate,
       ),
     },
@@ -677,15 +707,22 @@ export function demoReducer(state: DemoState, action: DemoAction): DemoState {
       return review(state, action.recordId, action.verdict, action.now);
     case "simulateClass":
       return simulateClass(state, action.sessionId, action.now);
-    case "rewind":
-      return {
-        ...state,
-        records: state.records.filter(
-          (record) =>
-            record.sessionId !== action.sessionId || record.studentId !== action.studentId,
-        ),
-        lastAttempt: null,
-      };
+    case "rewind": {
+      const record = recordFor(state, action.sessionId, action.studentId);
+      const cleared = { ...state, lastAttempt: null };
+      if (record === undefined) return cleared;
+      // The ledger is append-only: the removal is itself an event.
+      return appendEvent(
+        { ...cleared, records: state.records.filter((candidate) => candidate.id !== record.id) },
+        {
+          category: "attendance",
+          type: "attendance.demo_rewound",
+          actorUserId: action.studentId,
+          subjectUserId: action.studentId,
+          payload: { sessionId: action.sessionId, from: record.state },
+        },
+      );
+    }
     case "setPolicy":
       return {
         ...state,

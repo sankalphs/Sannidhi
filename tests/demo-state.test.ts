@@ -142,7 +142,7 @@ describe("demo check-in scenarios run the real risk engine", () => {
     expect(checkIn(once, DEMO_SELF_ID, "revoked_phone", NOW + 1)).toBe(once);
   });
 
-  it("rewinds the visitor's attempt but keeps the ledger", () => {
+  it("rewinds the visitor's attempt and appends the removal to the ledger", () => {
     const once = checkIn(seed, DEMO_SELF_ID, "trusted");
     const session = activeSession(once)!;
     const rewound = demoReducer(once, {
@@ -151,7 +151,11 @@ describe("demo check-in scenarios run the real risk engine", () => {
       sessionId: session.id,
     });
     expect(liveRecord(rewound, DEMO_SELF_ID)).toBeUndefined();
-    expect(rewound.ledger).toBe(once.ledger);
+    expect(rewound.ledger.slice(0, once.ledger.length)).toEqual(once.ledger);
+    expect(rewound.ledger.at(-1)).toMatchObject({
+      type: "attendance.demo_rewound",
+      payload: { sessionId: session.id, from: "verified" },
+    });
     expect(liveRecord(checkIn(rewound, DEMO_SELF_ID, "new_phone"), DEMO_SELF_ID)?.state).toBe(
       "step_up",
     );
@@ -209,7 +213,10 @@ describe("demo faculty and admin actions", () => {
       verdict: "present",
       now: NOW,
     });
-    expect(liveRecord(reviewed, DEMO_SELF_ID)?.state).toBe("corrected");
+    const record = liveRecord(reviewed, DEMO_SELF_ID);
+    expect(record?.state).toBe("corrected");
+    expect(record?.reviewed).toBe("present");
+    expect(record?.decision.outcome).toBe("flag");
     expect(reviewQueue(reviewed).some((entry) => entry.record.id === item.record.id)).toBe(false);
   });
 
@@ -217,6 +224,28 @@ describe("demo faculty and admin actions", () => {
     const closed = demoReducer(seed, { type: "closeSession", sessionId, now: NOW });
     expect(activeSession(closed)).toBeUndefined();
     expect(checkIn(closed, DEMO_SELF_ID, "trusted")).toBe(closed);
+  });
+
+  it("sends an unfinished step-up to review when the class closes", () => {
+    const stepUp = checkIn(seed, DEMO_SELF_ID, "new_phone");
+    const recordId = liveRecord(stepUp, DEMO_SELF_ID)!.id;
+    const closed = demoReducer(stepUp, { type: "closeSession", sessionId, now: NOW });
+    expect(recordFor(closed, sessionId, DEMO_SELF_ID)?.state).toBe("flagged");
+    expect(closed.ledger.map((event) => event.type).slice(-2)).toEqual([
+      "attendance.stepup_expired",
+      "session.closed",
+    ]);
+    expect(reviewQueue(closed).some((entry) => entry.record.id === recordId)).toBe(true);
+    expect(overallSummary(closed, DEMO_SELF_ID)).toEqual(
+      overallSummary(
+        demoReducer(checkIn(seed, DEMO_SELF_ID, "revoked_phone"), {
+          type: "closeSession",
+          sessionId,
+          now: NOW,
+        }),
+        DEMO_SELF_ID,
+      ),
+    );
   });
 });
 

@@ -7,7 +7,7 @@ import { PageHeader } from "@/components/shell/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { verifyDemoLedger } from "@/lib/demo/ledger";
-import { tamperTarget } from "@/lib/demo/state";
+import { tamperTarget, type DemoLedgerEvent } from "@/lib/demo/state";
 import { cn } from "@/lib/utils";
 
 import { useDemo } from "../demo-provider";
@@ -19,7 +19,12 @@ type Verdict =
 
 export default function DemoAuditPage() {
   const { state, dispatch } = useDemo();
-  const [verdict, setVerdict] = useState<Verdict | null>(null);
+  // A verdict holds the ledger it checked. Any later change (new event, seal, tamper,
+  // Reset) makes a new ledger array, which hides the stale verdict.
+  const [checked, setChecked] = useState<{ ledger: DemoLedgerEvent[]; verdict: Verdict } | null>(
+    null,
+  );
+  const verdict = checked?.ledger === state.ledger ? checked.verdict : null;
   const [checking, setChecking] = useState(false);
   const names = new Map(state.students.map((student) => [student.id, student.name]));
   const recent = [...state.ledger].reverse().slice(0, SHOWN_EVENTS);
@@ -28,10 +33,15 @@ export default function DemoAuditPage() {
   async function verify() {
     setChecking(true);
     try {
-      const result = await verifyDemoLedger(state.ledger);
-      if ("pending" in result) setVerdict({ status: "pending" });
-      else if (result.valid) setVerdict({ status: "intact", count: result.count });
-      else setVerdict({ status: "broken", seq: result.brokenAtSeq });
+      const ledger = state.ledger;
+      const result = await verifyDemoLedger(ledger);
+      const next: Verdict =
+        "pending" in result
+          ? { status: "pending" }
+          : result.valid
+            ? { status: "intact", count: result.count }
+            : { status: "broken", seq: result.brokenAtSeq };
+      setChecked({ ledger, verdict: next });
     } finally {
       setChecking(false);
     }
@@ -66,7 +76,6 @@ export default function DemoAuditPage() {
               onClick={() => {
                 if (target === undefined) return;
                 dispatch({ type: "tamper", seq: target.seq });
-                setVerdict(null);
               }}
             >
               <ShieldAlert className="size-4" aria-hidden="true" />
