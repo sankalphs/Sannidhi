@@ -10,6 +10,8 @@ import { mintActorToken } from "@/lib/auth/actor-token";
 import { getActiveSession } from "@/lib/auth/server";
 import { getConvexClient } from "@/lib/convex/server-client";
 
+import { ScopeNotice } from "../scope-notice";
+
 export const dynamic = "force-dynamic";
 
 type TrajectoryRow = FunctionReturnType<typeof api.analytics.attendanceTrajectories>[number];
@@ -273,6 +275,7 @@ export default async function AdminAnalyticsPage() {
       <p className="text-muted-foreground -mt-4 text-sm">
         Alerts route into the review inbox — nothing here acts on a student automatically.
       </p>
+      <ScopeNotice client={client} actorToken={actorToken} role={session.role} />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label="Students" value={overview.students} testId="stat-students" />

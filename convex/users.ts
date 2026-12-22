@@ -91,7 +91,8 @@ export const setUserRole = mutation({
     if (target._id === admin._id) throw new ConvexError("you cannot change your own role");
     if (target.role === args.role) return { ok: true as const };
 
-    await ctx.db.patch(target._id, { role: args.role });
+    // Departments belong to the department-authority role; a later promotion starts unassigned.
+    await ctx.db.patch(target._id, { role: args.role, departmentIds: undefined });
     const revokedSessions = await ctx.runMutation(internal.sessions.revokeAllForUser, {
       userId: target._id,
     });
@@ -103,6 +104,40 @@ export const setUserRole = mutation({
       actorUserId: admin._id,
       subjectUserId: target._id,
       payload: { email: target.email, from: target.role, to: args.role, revokedSessions },
+    });
+    return { ok: true as const };
+  },
+});
+
+/**
+ * Sets which departments a department authority oversees; analytics, reports
+ * and the review inbox show them only those. Admin-only, same institution.
+ */
+export const setUserDepartments = mutation({
+  args: {
+    actorToken: v.string(),
+    userId: v.id("users"),
+    departmentIds: v.array(v.id("departments")),
+  },
+  handler: async (ctx, args) => {
+    const { admin, target } = await requireAdminAndTarget(ctx, args.actorToken, args.userId);
+    if (target.role !== "department_authority") {
+      throw new ConvexError("only a department authority can be assigned to departments");
+    }
+    const departmentIds = [...new Set(args.departmentIds)];
+    for (const departmentId of departmentIds) {
+      const department = await ctx.db.get(departmentId);
+      if (department === null) throw new ConvexError("department not found");
+      assertSameInstitution(admin.institutionId, department.institutionId);
+    }
+    await ctx.db.patch(target._id, { departmentIds });
+    await ctx.runMutation(internal.ledger.appendLedgerEvent, {
+      institutionId: target.institutionId,
+      category: "identity",
+      type: "identity.departments_changed",
+      actorUserId: admin._id,
+      subjectUserId: target._id,
+      payload: { email: target.email, from: target.departmentIds ?? [], to: departmentIds },
     });
     return { ok: true as const };
   },

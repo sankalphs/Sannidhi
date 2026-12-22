@@ -4,7 +4,7 @@ import { internal } from "./_generated/api";
 import type { Id, TableNames } from "./_generated/dataModel";
 import { internalAction, internalMutation, type MutationCtx } from "./_generated/server";
 import { createSingleInvite } from "./invites";
-import { ALL_TABLES, deleteRows } from "./lib/wipe";
+import { ALL_TABLES, deleteRows, institutionRows } from "./lib/wipe";
 
 /**
  * Operator-only provisioning. Internal functions are unreachable from the
@@ -138,6 +138,41 @@ export const issueAdminInvite = internalMutation({
       email: normalizeEmail(args.adminEmail),
       name: normalizeName(args.adminName, "adminName"),
     });
+  },
+});
+
+/**
+ * Irreversibly deletes one institution and everything that belongs to it —
+ * meant for a test institution. Without `confirm` it only counts the rows.
+ * It is one transaction: an institution too large for that fails and keeps
+ * all its rows. A code that does not exist returns `found: false`, so it is
+ * safe to run again when the CLI exits badly.
+ *
+ *   bunx convex run setup:deleteInstitution '{"institutionCode":"…"}'
+ *   bunx convex run setup:deleteInstitution '{"institutionCode":"…","confirm":"…same code…"}'
+ */
+export const deleteInstitution = internalMutation({
+  args: { institutionCode: v.string(), confirm: v.optional(v.string()) },
+  handler: async (
+    ctx,
+    args,
+  ): Promise<{ found: boolean; deleted: boolean; rows: Record<string, number> }> => {
+    const institution = await ctx.db
+      .query("institutions")
+      .withIndex("by_code", (q) => q.eq("code", args.institutionCode))
+      .unique();
+    if (institution === null) return { found: false, deleted: false, rows: {} };
+    if (args.confirm !== undefined && args.confirm !== institution.code) {
+      throw new ConvexError("confirm must repeat the institution code");
+    }
+
+    const rows: Record<string, number> = {};
+    for (const [table, ids] of Object.entries(await institutionRows(ctx, institution))) {
+      if (ids.length > 0) rows[table] = ids.length;
+      if (args.confirm === undefined) continue;
+      for (const id of ids) await ctx.db.delete(id);
+    }
+    return { found: true, deleted: args.confirm !== undefined, rows };
   },
 });
 

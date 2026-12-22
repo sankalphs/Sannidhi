@@ -27,6 +27,7 @@ import type * as ledger from "../ledger.js";
 import type * as lib_actor from "../lib/actor.js";
 import type * as lib_analytics_projection from "../lib/analytics_projection.js";
 import type * as lib_attendance_event from "../lib/attendance_event.js";
+import type * as lib_departmentScope from "../lib/departmentScope.js";
 import type * as lib_policyContext from "../lib/policyContext.js";
 import type * as lib_policyStore from "../lib/policyStore.js";
 import type * as lib_retentionSweep from "../lib/retentionSweep.js";
@@ -71,6 +72,7 @@ declare const fullApi: ApiFromModules<{
   "lib/actor": typeof lib_actor;
   "lib/analytics_projection": typeof lib_analytics_projection;
   "lib/attendance_event": typeof lib_attendance_event;
+  "lib/departmentScope": typeof lib_departmentScope;
   "lib/policyContext": typeof lib_policyContext;
   "lib/policyStore": typeof lib_policyStore;
   "lib/retentionSweep": typeof lib_retentionSweep;

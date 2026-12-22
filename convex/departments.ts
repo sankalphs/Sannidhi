@@ -91,6 +91,19 @@ export const listDepartments = query({
   },
 });
 
+/** The departments an admin assigned to the calling department authority; empty for anyone else. */
+export const listMyDepartments = query({
+  args: { actorToken: v.string() },
+  handler: async (ctx, args): Promise<Pick<DepartmentRow, "id" | "code" | "name">[]> => {
+    const caller = await requireAnalyticsAuthority(ctx, args.actorToken);
+    const rows = await Promise.all((caller.departmentIds ?? []).map((id) => ctx.db.get(id)));
+    return rows
+      .filter((row) => row !== null)
+      .map((row) => ({ id: row._id, code: row.code, name: row.name }))
+      .sort((a, b) => a.code.localeCompare(b.code));
+  },
+});
+
 function assertDepartmentName(name: string): void {
   if (name.length === 0) throw new ConvexError("Department name is required");
   if (name.length > NAME_MAX_LENGTH) {

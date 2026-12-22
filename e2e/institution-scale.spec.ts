@@ -286,6 +286,39 @@ test("roster sync previews and applies the sample dataset idempotently", async (
   await expect(adminPage.getByText("Kabir Rao").first()).toBeVisible({ timeout: 30_000 });
 });
 
+test("an admin assigns a department and the authority sees only that scope", async () => {
+  test.setTimeout(180_000);
+  const authorityContext = await adminPage.context().browser()?.newContext();
+  expect(authorityContext).not.toBeNull();
+  const authorityPage = await authorityContext!.newPage();
+  await devLogin(authorityPage, "department_authority");
+  await authorityPage.goto("/admin/analytics");
+  await expect(authorityPage.getByTestId("scope-notice")).toContainText(
+    "No department is assigned to you",
+  );
+  await expect(authorityPage.getByTestId("stat-sections")).toContainText("0");
+
+  await adminPage.goto("/admin/users");
+  const row = adminPage.getByRole("row", { name: /Vikram Desai/ });
+  await pollClick(
+    row.getByRole("button", { name: "Departments for Vikram Desai" }),
+    row.getByRole("button", { name: "Save" }),
+  );
+  await row.getByRole("checkbox", { name: "CSE" }).check();
+  await row.getByRole("button", { name: "Save" }).click();
+  await expect(row.getByRole("button", { name: "Departments for Vikram Desai" })).toHaveText(
+    "Departments: CSE",
+    { timeout: 30_000 },
+  );
+
+  await authorityPage.reload();
+  await expect(authorityPage.getByTestId("scope-notice")).toContainText(
+    "Showing only your departments: Computer Science",
+  );
+  await expect(authorityPage.getByTestId("stat-sections")).toContainText(/[1-9]/);
+  await authorityContext!.close();
+});
+
 test("strict venue policy escalates a far-away check-in to faculty review", async () => {
   test.setTimeout(300_000);
 
