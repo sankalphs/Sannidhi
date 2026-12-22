@@ -268,7 +268,7 @@ describe("review alert scan", () => {
     const actorToken = await tokenFor(campus.admin, "admin");
     let pages = 0;
     let created = 0;
-    let cursor: string | undefined;
+    let cursor: string | null = null;
     do {
       const page: { alertsCreated: number; nextCursor: string | null } = await t.mutation(
         api.reviewAlerts.triggerScan,
@@ -276,11 +276,25 @@ describe("review alert scan", () => {
       );
       pages += 1;
       created += page.alertsCreated;
-      cursor = page.nextCursor ?? undefined;
-    } while (cursor !== undefined);
+      cursor = page.nextCursor;
+    } while (cursor !== null);
 
     expect(pages).toBeGreaterThan(1);
     expect(created).toBeGreaterThanOrEqual(STUDENTS);
+    expect(await absenteeAlerts(campus.institutionId)).toHaveLength(STUDENTS);
+    expect(await absenteeAlerts(beta.institutionId)).toHaveLength(0);
+  });
+
+  it("finishes the scan for a frontend that calls once without a cursor", async () => {
+    const beta = await seedCampus(t, "BETA");
+    await seedAbsentees(campus);
+    await seedAbsentees(beta);
+
+    const actorToken = await tokenFor(campus.admin, "admin");
+    await t.mutation(api.reviewAlerts.triggerScan, { actorToken });
+    expect((await absenteeAlerts(campus.institutionId)).length).toBeLessThan(STUDENTS);
+    await drain();
+
     expect(await absenteeAlerts(campus.institutionId)).toHaveLength(STUDENTS);
     expect(await absenteeAlerts(beta.institutionId)).toHaveLength(0);
   });

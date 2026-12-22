@@ -138,7 +138,7 @@ type ScanPageResult = { alertsCreated: number; nextCursor: string | null };
  */
 async function scanPage(
   ctx: MutationCtx,
-  args: { institutionId?: Id<"institutions">; cursor?: string },
+  args: { institutionId?: Id<"institutions">; cursor?: string | null },
 ): Promise<ScanPageResult> {
   const { institutionId } = args;
   const users = ctx.db.query("users");
@@ -156,13 +156,14 @@ async function scanPage(
   return { alertsCreated, nextCursor: page.isDone ? null : page.continueCursor };
 }
 
-/** The daily scan. Each run handles one page of users and schedules the next. */
+/** The background scan. Each run handles one page of users and schedules the next. */
 export const scanReviewAlerts = internalMutation({
-  args: { cursor: v.optional(v.string()) },
+  args: { institutionId: v.optional(v.id("institutions")), cursor: v.optional(v.string()) },
   handler: async (ctx, args): Promise<ScanPageResult> => {
     const result = await scanPage(ctx, args);
     if (result.nextCursor !== null) {
       await ctx.scheduler.runAfter(0, internal.reviewAlerts.scanReviewAlerts, {
+        ...args,
         cursor: result.nextCursor,
       });
     }
@@ -170,12 +171,24 @@ export const scanReviewAlerts = internalMutation({
   },
 });
 
-/** One page of a manual scan of the caller's institution; the inbox calls it until `nextCursor` is null. */
+/**
+ * One page of a manual scan of the caller's institution. Start with
+ * `cursor: null` and call again until `nextCursor` is null. A frontend from
+ * before paging sends no cursor and calls once; its scan finishes in the
+ * background.
+ */
 export const triggerScan = mutation({
-  args: { actorToken: v.string(), cursor: v.optional(v.string()) },
+  args: { actorToken: v.string(), cursor: v.optional(v.union(v.string(), v.null())) },
   handler: async (ctx, args): Promise<ScanPageResult> => {
-    const caller = await requireAdminUser(ctx, args.actorToken);
-    return scanPage(ctx, { institutionId: caller.institutionId, cursor: args.cursor });
+    const { institutionId } = await requireAdminUser(ctx, args.actorToken);
+    const result = await scanPage(ctx, { institutionId, cursor: args.cursor });
+    if (args.cursor === undefined && result.nextCursor !== null) {
+      await ctx.scheduler.runAfter(0, internal.reviewAlerts.scanReviewAlerts, {
+        institutionId,
+        cursor: result.nextCursor,
+      });
+    }
+    return result;
   },
 });
 

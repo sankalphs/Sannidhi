@@ -17,7 +17,7 @@ Snapshot: 2026-12-22. Production readiness (PR #38), demo mode (PR #39), round 2
 
 - A department authority sees analytics, reports and alerts only for the departments an admin assigns to them, and nothing until then.
 - The sidebar stays dark green in light mode.
-- Offline records may sync for 7 days after the class window ends, also after the session closed itself. When faculty close or restart a session by hand, that ends at once; the app stops them while the device still holds unsynced records.
+- Offline records may sync for 7 days after the class window ends, also after the session closed itself. When faculty close or restart a session by hand, that ends at once; the app stops them while the device still holds unsynced records. The server does not check the capture time, because it comes from the device clock; the app stops new marks when it sees that the session is closed.
 - An admin cannot send a new sign-in link to an active account, because that link would hand over the account. A person who loses their only passkey and has no password is therefore locked out; only an admin account can be recovered, by the operator (README, "Production setup").
 
 ## Known gaps

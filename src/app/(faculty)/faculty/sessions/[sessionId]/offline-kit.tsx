@@ -153,9 +153,11 @@ export function OfflineKit({
 
   // Only un-verified, un-queued students are attestable; a verified row needs
   // no offline attestation and an already-queued one must not be double-signed.
-  const attestable = rows.filter(
-    (row) => !queuedStudentIds.has(row.studentId) && row.state !== "verified",
-  );
+  // A closed session only uploads what the device already holds.
+  const captureEnded = sessionStatus === "closed";
+  const attestable = captureEnded
+    ? []
+    : rows.filter((row) => !queuedStudentIds.has(row.studentId) && row.state !== "verified");
 
   async function handleMint() {
     if (minting) return;
@@ -426,8 +428,12 @@ export function OfflineKit({
                         outcome.status === "rejected" || outcome.status === "invalid_signature",
                     )
                     ? "Queue empty — no record could be added to the session. Review the sync results below."
-                    : "Queue empty — every record synced. Mark more students or close this dialog."
-                  : "No records queued yet — mark attending students to build the offline roster."}
+                    : captureEnded
+                      ? "Queue empty — every record synced."
+                      : "Queue empty — every record synced. Mark more students or close this dialog."
+                  : captureEnded
+                    ? "No records queued. This session is closed, so no more students can be marked here."
+                    : "No records queued yet — mark attending students to build the offline roster."}
               </p>
             )}
 

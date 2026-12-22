@@ -113,15 +113,15 @@ export function ReviewInbox({
     setScanResult(null);
     try {
       let alertsCreated = 0;
-      let cursor: string | undefined;
+      let cursor: string | null = null;
       do {
         const page: FunctionReturnType<typeof api.reviewAlerts.triggerScan> = await runScan({
           actorToken,
           cursor,
         });
         alertsCreated += page.alertsCreated;
-        cursor = page.nextCursor ?? undefined;
-      } while (cursor !== undefined);
+        cursor = page.nextCursor;
+      } while (cursor !== null);
       setScanResult(`Scan created ${alertsCreated} ${alertsCreated === 1 ? "alert" : "alerts"}`);
       router.refresh();
     } catch {
