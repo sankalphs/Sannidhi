@@ -76,8 +76,20 @@ describe("OfflineKit", () => {
     expect(screen.getByTestId("offline-sync")).toBeTruthy();
   });
 
-  it("still works with a bundle stored before bundles recorded their window", () => {
-    openKit({ bundle: { sessionId: BUNDLE.sessionId, key: BUNDLE.key }, queued: [] });
-    expect(screen.getByTestId("offline-attest-student_1")).toBeTruthy();
+  describe("with a bundle stored before bundles recorded their window", () => {
+    const LEGACY = { sessionId: BUNDLE.sessionId, key: BUNDLE.key };
+
+    it("asks for a new authorization while nothing is queued", () => {
+      openKit({ bundle: LEGACY, queued: [] });
+      expect(screen.queryByTestId("offline-attest-student_1")).toBeNull();
+      expect(screen.getByTestId("offline-mint")).toBeTruthy();
+    });
+
+    it("still sends the records it holds", () => {
+      serverCall.mockReturnValue(new Promise(() => {}));
+      openKit({ bundle: LEGACY, queued: [RECORD] });
+      fireEvent.click(screen.getByTestId("offline-sync"));
+      expect(serverCall).toHaveBeenCalledOnce();
+    });
   });
 });

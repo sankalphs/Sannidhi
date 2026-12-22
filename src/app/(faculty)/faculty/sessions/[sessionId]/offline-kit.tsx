@@ -287,7 +287,11 @@ export function OfflineKit({
   }
 
   const queuedCount = queue?.queued.length ?? 0;
-  const needsAuthorization = queue === null || (bundleRetired && queuedCount === 0);
+  // An empty bundle from an older version does not say which window it is for;
+  // with nothing queued, authorizing again is the safe answer.
+  const needsAuthorization =
+    queue === null ||
+    (queuedCount === 0 && (bundleRetired || queue.bundle.windowEndsAt === undefined));
 
   return (
     <>
