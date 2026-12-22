@@ -45,7 +45,9 @@ export default defineSchema({
     institutionId: v.optional(v.id("institutions")),
     attempts: v.number(),
     windowStartAt: v.number(),
-  }).index("by_subjectKey", ["subjectKey"]),
+  })
+    .index("by_subjectKey", ["subjectKey"])
+    .index("by_institution", ["institutionId"]),
 
   courses: defineTable({
     institutionId: v.id("institutions"),
@@ -225,6 +227,7 @@ export default defineSchema({
     consumedAt: v.optional(v.number()),
   })
     .index("by_challenge", ["challenge"])
+    .index("by_user", ["userId"])
     .index("by_expiresAt", ["expiresAt"]),
 
   sessions: defineTable({

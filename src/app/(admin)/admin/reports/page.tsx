@@ -13,6 +13,7 @@ import { getActiveSession } from "@/lib/auth/server";
 import { getConvexClient } from "@/lib/convex/server-client";
 import { cn } from "@/lib/utils";
 
+import { ScopeNotice } from "../scope-notice";
 import { ExportButtons } from "./export-buttons";
 
 export const dynamic = "force-dynamic";
@@ -115,6 +116,7 @@ export default async function AdminReportsPage({
         description="Rolling-window attendance reports with compliance exports."
       />
 
+      <ScopeNotice client={client} actorToken={actorToken} role={session.role} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <nav className="flex gap-1" aria-label="Report period">
           {REPORT_PERIODS.map((option) => (

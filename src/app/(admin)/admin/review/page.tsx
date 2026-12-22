@@ -7,6 +7,7 @@ import { mintActorToken } from "@/lib/auth/actor-token";
 import { getActiveSession } from "@/lib/auth/server";
 import { getConvexClient } from "@/lib/convex/server-client";
 
+import { ScopeNotice } from "../scope-notice";
 import { ReviewInbox } from "./review-inbox";
 
 export const dynamic = "force-dynamic";
@@ -38,6 +39,7 @@ export default async function AdminReviewPage() {
         title="Review inbox"
         description="Early-warning alerts from the analytics scan. Human review before any action — never automatic punishment."
       />
+      <ScopeNotice client={client} actorToken={actorToken} role={session.role} />
       <ReviewInbox initialRows={rows} actorToken={actorToken} canScan={session.role === "admin"} />
     </div>
   );

@@ -3,7 +3,6 @@ import { ConvexError, v } from "convex/values";
 
 import {
   analyzeTrajectory,
-  canReviewStudentAlert,
   deriveAlerts,
   PROXY_LOOKBACK_DAYS,
   summarizeProxyAttempts,
@@ -13,6 +12,7 @@ import {
 } from "../src/lib/analytics";
 import { requireAdminUser, requireAnalyticsAuthority } from "./lib/actor";
 import { flaggedEventsForStudent, studentTrajectoryRecords } from "./lib/analytics_projection";
+import { inScope, resolveAnalyticsScope, type AnalyticsScope } from "./lib/departmentScope";
 import { internal } from "./_generated/api";
 import { internalMutation, mutation, query } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -194,7 +194,7 @@ async function safeUser(ctx: MutationCtx | QueryCtx, userId: Id<"users"> | undef
 }
 
 /**
- * Inbox for admin and department authority (scoped to their departments' students):
+ * Inbox for admin and department authority (scoped to students of their departments' courses):
  * open alerts first, resolved history after.
  */
 export const listReviewAlerts = query({
@@ -215,10 +215,11 @@ export const listReviewAlerts = query({
     // authority's inbox must not go empty because the newest alerts belong to
     // other departments. The scan is capped so a huge backlog stays bounded.
     const statuses: Array<Doc<"review_alerts">["status"]> = ["open", "acknowledged", "dismissed"];
+    const scope = await resolveAnalyticsScope(ctx, caller);
     const collected: ScopedAlert[] = [];
     for (const status of statuses) {
       if (args.status !== undefined && args.status !== status) continue;
-      collected.push(...(await scopedAlerts(ctx, caller, status, limit)));
+      collected.push(...(await scopedAlerts(ctx, caller.institutionId, scope, status, limit)));
     }
 
     const mapped = await Promise.all(
@@ -255,23 +256,23 @@ type ScopedAlert = { row: Doc<"review_alerts">; student: Doc<"users"> | null };
  */
 async function scopedAlerts(
   ctx: QueryCtx,
-  caller: Doc<"users">,
+  institutionId: Id<"institutions">,
+  scope: AnalyticsScope,
   status: Doc<"review_alerts">["status"],
   wanted: number,
 ): Promise<ScopedAlert[]> {
   const rows = await ctx.db
     .query("review_alerts")
     .withIndex("by_institution_status_detected", (q) =>
-      q.eq("institutionId", caller.institutionId).eq("status", status),
+      q.eq("institutionId", institutionId).eq("status", status),
     )
     .order("desc")
     .take(MAX_ALERT_SCAN);
 
   const found: ScopedAlert[] = [];
   for (const row of rows) {
-    const student = await safeUser(ctx, row.studentId);
-    if (!canReviewStudentAlert(caller, student)) continue;
-    found.push({ row, student });
+    if (!inScope(scope.studentIds, row.studentId)) continue;
+    found.push({ row, student: await safeUser(ctx, row.studentId) });
     if (found.length >= wanted) break;
   }
   return found;
@@ -297,7 +298,8 @@ export const resolveReviewAlert = mutation({
     const alert = await ctx.db.get(args.alertId);
     if (alert === null) throw new ConvexError("alert_not_found");
     if (alert.institutionId !== caller.institutionId) throw new ConvexError("unauthorized");
-    if (!canReviewStudentAlert(caller, await safeUser(ctx, alert.studentId))) {
+    const scope = await resolveAnalyticsScope(ctx, caller);
+    if (!inScope(scope.studentIds, alert.studentId)) {
       throw new ConvexError("unauthorized");
     }
     if (alert.status !== "open") throw new ConvexError("alert_not_open");

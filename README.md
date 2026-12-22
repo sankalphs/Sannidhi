@@ -157,8 +157,8 @@ these are internal functions, unreachable from the browser.
 4. **In the app, as that admin:** import the roster under *Courses & sections* (departments,
    courses, sections, students), invite faculty under *Users*, then add rooms and weekly slots
    under *Venues & timetable*. Share invite links with people directly.
-5. **Remove** `ENABLE_DEMO_LOGIN` / `ENABLE_DEV_LOGIN` from the Vercel production environment
-   if they are still set (both are inert in production now).
+5. **Assign departments** to each department authority under *Users*. Until then, their
+   analytics, reports and review inbox are empty.
 
 ### Scripts
 

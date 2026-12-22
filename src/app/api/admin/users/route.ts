@@ -8,7 +8,11 @@ import { getActiveSession } from "@/lib/auth/server";
 import { ROLES, type Role } from "@/lib/auth/session";
 import { getConvexClient } from "@/lib/convex/server-client";
 
-/** Body: `{ userId, status: "active" | "suspended" }` or `{ userId, role }`. */
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === "string");
+}
+
+/** Body: `{ userId }` plus one of `status: "active" | "suspended"`, `role`, or `departmentIds` with `previousDepartmentIds`. */
 export async function PATCH(request: Request) {
   const session = await getActiveSession({ allowEnrollment: false });
   if (session === null || session.role !== "admin") {
@@ -21,7 +25,7 @@ export async function PATCH(request: Request) {
   } catch {
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }
-  const { userId, status, role } = body;
+  const { userId, status, role, departmentIds, previousDepartmentIds } = body;
   if (typeof userId !== "string" || userId.length === 0) {
     return NextResponse.json({ error: "Missing userId" }, { status: 400 });
   }
@@ -42,8 +46,18 @@ export async function PATCH(request: Request) {
         userId: target,
         role: role as Role,
       });
+    } else if (isStringArray(departmentIds) && isStringArray(previousDepartmentIds)) {
+      await client.mutation(api.users.setUserDepartments, {
+        actorToken,
+        userId: target,
+        departmentIds: departmentIds as Id<"departments">[],
+        previousDepartmentIds: previousDepartmentIds as Id<"departments">[],
+      });
     } else {
-      return NextResponse.json({ error: "Provide a status or a role" }, { status: 400 });
+      return NextResponse.json(
+        { error: "Provide a status, a role or departments" },
+        { status: 400 },
+      );
     }
     return NextResponse.json({ ok: true });
   } catch (error) {

@@ -20,8 +20,10 @@ import {
 } from "../src/lib/attendance/projection";
 import { requireAnalyticsAuthority } from "./lib/actor";
 import { studentTrajectoryRecords } from "./lib/analytics_projection";
+import { inScope, resolveAnalyticsScope } from "./lib/departmentScope";
 import type { Doc, Id } from "./_generated/dataModel";
-import { query, type QueryCtx } from "./_generated/server";
+import { query } from "./_generated/server";
+
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 export type AnalyticsOverview = {
@@ -31,10 +33,11 @@ export type AnalyticsOverview = {
   openAlerts: number;
 };
 
-async function trajectoryFor(ctx: QueryCtx, studentId: Id<"users">): Promise<StudentTrajectory> {
-  const records = await studentTrajectoryRecords(ctx, { studentId });
-  return analyzeTrajectory(records);
-}
+/*
+ * Every query here is limited to the caller's scope: an admin sees the whole
+ * institution, a department authority only their departments' courses and the
+ * students enrolled in them (see resolveAnalyticsScope).
+ */
 
 /** Cohort counters the analytics landing cards render. */
 export const overview = query({
@@ -42,15 +45,13 @@ export const overview = query({
   handler: async (ctx, args): Promise<AnalyticsOverview> => {
     const caller = await requireAnalyticsAuthority(ctx, args.actorToken);
 
-    const [students, courses, openAlerts, activeSessions, pausedSessions, closedSessions] =
+    const scope = await resolveAnalyticsScope(ctx, caller);
+
+    const [students, openAlerts, activeSessions, pausedSessions, closedSessions] =
       await Promise.all([
         ctx.db
           .query("users")
           .withIndex("by_institution", (q) => q.eq("institutionId", caller.institutionId))
-          .collect(),
-        ctx.db
-          .query("courses")
-          .withIndex("by_institution_code", (q) => q.eq("institutionId", caller.institutionId))
           .collect(),
         ctx.db
           .query("review_alerts")
@@ -77,10 +78,12 @@ export const overview = query({
           )
           .collect(),
       ]);
-    const sessions = [...activeSessions, ...pausedSessions, ...closedSessions];
+    const sessions = [...activeSessions, ...pausedSessions, ...closedSessions].filter((session) =>
+      inScope(scope.sectionIds, session.sectionId),
+    );
 
     let sections = 0;
-    for (const course of courses) {
+    for (const course of scope.courses) {
       const rows = await ctx.db
         .query("sections")
         .withIndex("by_course", (q) => q.eq("courseId", course._id))
@@ -89,10 +92,12 @@ export const overview = query({
     }
 
     return {
-      students: students.filter((user) => user.role === "student").length,
+      students: students.filter(
+        (user) => user.role === "student" && inScope(scope.studentIds, user._id),
+      ).length,
       sections,
       sessionsHeld: sessions.length,
-      openAlerts: openAlerts.length,
+      openAlerts: openAlerts.filter((alert) => inScope(scope.studentIds, alert.studentId)).length,
     };
   },
 });
@@ -114,6 +119,7 @@ export const attendanceTrajectories = query({
   args: { actorToken: v.string() },
   handler: async (ctx, args): Promise<TrajectoryRow[]> => {
     const caller = await requireAnalyticsAuthority(ctx, args.actorToken);
+    const scope = await resolveAnalyticsScope(ctx, caller);
     const students = await ctx.db
       .query("users")
       .withIndex("by_institution", (q) => q.eq("institutionId", caller.institutionId))
@@ -122,7 +128,13 @@ export const attendanceTrajectories = query({
     const rows: TrajectoryRow[] = [];
     for (const student of students) {
       if (student.role !== "student" || student.status !== "active") continue;
-      const trajectory = await trajectoryFor(ctx, student._id);
+      if (!inScope(scope.studentIds, student._id)) continue;
+      const trajectory = analyzeTrajectory(
+        await studentTrajectoryRecords(ctx, {
+          studentId: student._id,
+          sectionIds: scope.sectionIds,
+        }),
+      );
       rows.push({
         studentId: student._id,
         studentName: student.name,
@@ -150,10 +162,7 @@ export const sectionTrends = query({
   args: { actorToken: v.string() },
   handler: async (ctx, args): Promise<SectionTrendRow[]> => {
     const caller = await requireAnalyticsAuthority(ctx, args.actorToken);
-    const courses = await ctx.db
-      .query("courses")
-      .withIndex("by_institution_code", (q) => q.eq("institutionId", caller.institutionId))
-      .collect();
+    const { courses } = await resolveAnalyticsScope(ctx, caller);
 
     const inputs = [];
     for (const course of courses) {
@@ -221,6 +230,7 @@ export const anomalyDashboard = query({
   args: { actorToken: v.string() },
   handler: async (ctx, args): Promise<AnomalyDashboardResult> => {
     const caller = await requireAnalyticsAuthority(ctx, args.actorToken);
+    const scope = await resolveAnalyticsScope(ctx, caller);
     const now = Date.now();
     const sinceMs = now - PROXY_LOOKBACK_DAYS * MS_PER_DAY;
 
@@ -231,7 +241,12 @@ export const anomalyDashboard = query({
           q.eq("institutionId", caller.institutionId).gte("capturedAt", sinceMs),
         )
         .collect()
-    ).filter((event) => event.state === "flagged" && event.decision !== undefined);
+    ).filter(
+      (event) =>
+        event.state === "flagged" &&
+        event.decision !== undefined &&
+        inScope(scope.sectionIds, event.sectionId),
+    );
 
     const proxyRows = summarizeProxyAttempts(
       flaggedEvents.map((event) => ({
@@ -255,7 +270,11 @@ export const anomalyDashboard = query({
           q.eq("institutionId", caller.institutionId).gte("createdAt", sinceMs),
         )
         .collect()
-    ).filter((row) => (VERIFICATION_ANOMALY_TYPES as readonly string[]).includes(row.type));
+    ).filter(
+      (row) =>
+        (VERIFICATION_ANOMALY_TYPES as readonly string[]).includes(row.type) &&
+        inScope(scope.studentIds, row.subjectUserId),
+    );
 
     return {
       sinceMs,
@@ -360,10 +379,8 @@ export const reportRows = query({
     }));
 
     const sectionCache = new Map<Id<"sections">, { sectionName: string; courseCode: string }>();
-    const courses = await ctx.db
-      .query("courses")
-      .withIndex("by_institution_code", (q) => q.eq("institutionId", caller.institutionId))
-      .collect();
+    // Records of sections outside the caller's scope find no entry here and drop out below.
+    const { courses } = await resolveAnalyticsScope(ctx, caller);
     for (const course of courses) {
       const sections = await ctx.db
         .query("sections")

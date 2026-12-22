@@ -12,6 +12,7 @@ import { getConvexClient } from "@/lib/convex/server-client";
 import { formatInstitutionDate } from "@/lib/format/datetime";
 
 import { CopyLinkButton } from "./copy-link-button";
+import { DepartmentPicker } from "./department-picker";
 import { ImportPanel } from "./import-panel";
 import { RevokeButton } from "./revoke-button";
 import { UserActions } from "./user-actions";
@@ -82,9 +83,10 @@ export default async function AdminUsersPage() {
     );
   }
 
-  const [users, invites] = await Promise.all([
+  const [users, invites, departments] = await Promise.all([
     client.query(api.users.listUsers, { actorToken }),
     client.query(api.invites.listInvites, { actorToken }),
+    client.query(api.departments.listDepartments, { actorToken }),
   ]);
 
   const appUrl = await appOrigin();
@@ -126,6 +128,14 @@ export default async function AdminUsersPage() {
                     <span className="flex flex-wrap items-center justify-end gap-2">
                       {user.status === "invited" ? (
                         <CopyLinkButton email={user.email} appUrl={appUrl} />
+                      ) : null}
+                      {user.role === "department_authority" ? (
+                        <DepartmentPicker
+                          userId={user._id}
+                          name={user.name}
+                          departments={departments}
+                          assigned={user.departmentIds ?? []}
+                        />
                       ) : null}
                       <UserActions
                         userId={user._id}

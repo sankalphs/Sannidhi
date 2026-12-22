@@ -2,6 +2,7 @@ import { isAbsence, projectAttendanceState } from "../../src/lib/attendance/proj
 import type { TrajectoryRecord } from "../../src/lib/analytics/trajectory";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
+import { inScope } from "./departmentScope";
 
 /**
  * Resolves one attendance record per (session, student): of all the events a
@@ -36,7 +37,11 @@ export function latestEventBySession(
  */
 export async function missedClassSessions(
   ctx: QueryCtx,
-  args: { studentId: Id<"users">; events: Array<Doc<"attendance_events">> },
+  args: {
+    studentId: Id<"users">;
+    events: Array<Doc<"attendance_events">>;
+    sectionIds?: ReadonlySet<Id<"sections">> | null;
+  },
 ): Promise<Array<Doc<"class_sessions">>> {
   const attendedSessionIds = new Set(args.events.map((event) => event.sessionId));
   const enrollments = await ctx.db
@@ -46,6 +51,7 @@ export async function missedClassSessions(
 
   const missed: Array<Doc<"class_sessions">> = [];
   for (const enrollment of enrollments) {
+    if (!inScope(args.sectionIds ?? null, enrollment.sectionId)) continue;
     const sessions = await ctx.db
       .query("class_sessions")
       .withIndex("by_section_started", (q) =>
@@ -65,22 +71,24 @@ export async function missedClassSessions(
 /**
  * Single source of truth for trajectory records: a student's own attendance
  * events resolved to one record per session, plus an "absent" record for
- * every missed class session.
+ * every missed class session. `sectionIds` limits both to those sections.
  */
 export async function studentTrajectoryRecords(
   ctx: QueryCtx,
-  args: { studentId: Id<"users"> },
+  args: { studentId: Id<"users">; sectionIds?: ReadonlySet<Id<"sections">> | null },
 ): Promise<TrajectoryRecord[]> {
-  const events = await ctx.db
-    .query("attendance_events")
-    .withIndex("by_student_section", (q) => q.eq("studentId", args.studentId))
-    .collect();
+  const events = (
+    await ctx.db
+      .query("attendance_events")
+      .withIndex("by_student_section", (q) => q.eq("studentId", args.studentId))
+      .collect()
+  ).filter((event) => inScope(args.sectionIds ?? null, event.sectionId));
 
   const records: TrajectoryRecord[] = [...latestEventBySession(events).values()].map((event) => ({
     state: projectAttendanceState(event.state),
     capturedAt: event.capturedAt,
   }));
-  for (const session of await missedClassSessions(ctx, { studentId: args.studentId, events })) {
+  for (const session of await missedClassSessions(ctx, { ...args, events })) {
     records.push({ state: "absent", capturedAt: session.startedAt });
   }
   return records;
