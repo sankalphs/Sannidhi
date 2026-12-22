@@ -27,6 +27,8 @@ export function DepartmentPicker({
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState<string[]>(assigned);
+  // The list the admin started from; `assigned` can change under an open editor.
+  const [previous, setPrevious] = useState<string[]>(assigned);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -43,6 +45,7 @@ export function DepartmentPicker({
         aria-label={`Departments for ${name}`}
         onClick={() => {
           setSelected(assigned);
+          setPrevious(assigned);
           setError(null);
           setOpen(true);
         }}
@@ -61,7 +64,11 @@ export function DepartmentPicker({
       const response = await fetch("/api/admin/users", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ userId, departmentIds: selected }),
+        body: JSON.stringify({
+          userId,
+          departmentIds: selected,
+          previousDepartmentIds: previous,
+        }),
       });
       const data = (await response.json().catch(() => ({}))) as { error?: string };
       if (!response.ok) throw new Error(data.error ?? "Update failed");

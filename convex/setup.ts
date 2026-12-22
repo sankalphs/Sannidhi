@@ -143,27 +143,34 @@ export const issueAdminInvite = internalMutation({
 
 /**
  * Irreversibly deletes one institution and everything that belongs to it —
- * meant for a test institution. Without `confirm` it only counts the rows.
+ * meant for a test institution. Without `confirm` it only counts the rows and
+ * returns the `institutionId` to confirm with. The ID, unlike the code, is
+ * never reused, so repeating the command cannot hit a later institution.
  * It is one transaction: an institution too large for that fails and keeps
  * all its rows. A code that does not exist returns `found: false`, so it is
  * safe to run again when the CLI exits badly.
  *
  *   bunx convex run setup:deleteInstitution '{"institutionCode":"…"}'
- *   bunx convex run setup:deleteInstitution '{"institutionCode":"…","confirm":"…same code…"}'
+ *   bunx convex run setup:deleteInstitution '{"institutionCode":"…","confirm":"…institutionId…"}'
  */
 export const deleteInstitution = internalMutation({
-  args: { institutionCode: v.string(), confirm: v.optional(v.string()) },
+  args: { institutionCode: v.string(), confirm: v.optional(v.id("institutions")) },
   handler: async (
     ctx,
     args,
-  ): Promise<{ found: boolean; deleted: boolean; rows: Record<string, number> }> => {
+  ): Promise<{
+    found: boolean;
+    deleted: boolean;
+    institutionId?: Id<"institutions">;
+    rows: Record<string, number>;
+  }> => {
     const institution = await ctx.db
       .query("institutions")
       .withIndex("by_code", (q) => q.eq("code", args.institutionCode))
       .unique();
     if (institution === null) return { found: false, deleted: false, rows: {} };
-    if (args.confirm !== undefined && args.confirm !== institution.code) {
-      throw new ConvexError("confirm must repeat the institution code");
+    if (args.confirm !== undefined && args.confirm !== institution._id) {
+      throw new ConvexError("confirm must be the institutionId of this institution");
     }
 
     const rows: Record<string, number> = {};
@@ -172,7 +179,12 @@ export const deleteInstitution = internalMutation({
       if (args.confirm === undefined) continue;
       for (const id of ids) await ctx.db.delete(id);
     }
-    return { found: true, deleted: args.confirm !== undefined, rows };
+    return {
+      found: true,
+      deleted: args.confirm !== undefined,
+      institutionId: institution._id,
+      rows,
+    };
   },
 });
 
