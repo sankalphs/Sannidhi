@@ -32,8 +32,8 @@ Snapshot: 2026-12-22. `main` at `21b1459`: production readiness (PR #38) and dem
 
 ## Deploy checklist (production)
 
-1. Convex env: set `SANNIDHI_OPERATOR_EMAILS` to the people who review onboarding requests. Never set `SANNIDHI_TEST_FIXTURES` in production.
-2. A merge deploys only the Next app: the Vercel project has no `CONVEX_DEPLOY_KEY`. After every production merge, run `bunx convex deploy` from `main` (Convex also imports from `src/lib/`, so a change outside `convex/` can matter), or add the key so `bun run build` deploys both. Production Convex (`bright-spider-200`) was deployed by hand from `21b1459` on 2026-12-22; before that it lacked 14 functions the app calls.
+1. Convex env: `SANNIDHI_OPERATOR_EMAILS` lists the people who review onboarding requests (set). Each one also needs an active admin account with that email. Never set `SANNIDHI_TEST_FIXTURES` in production.
+2. A merge to `main` deploys Convex and the Next app together: Vercel production has `CONVEX_DEPLOY_KEY` (Convex key name `vercel-production`), and `scripts/build.mjs` runs `convex deploy`. Previews have no key and build only the Next app. Convex does not roll back if the Vercel publish then fails, so keep backend changes compatible with the previous frontend.
 3. Exemption requests filed before PR #37 have no session and show only in admin review. Clear any still open (production runs `21b1459`, after PR #37).
 4. Vercel's `NEXT_PUBLIC_APP_URL` must be the same origin as the Convex one (`https://sannidhi-six.vercel.app`). Invite links use the Vercel value and passkeys accept only the Convex one.
 5. Production holds a dummy institution, `QA-LIVE1`, from a live test on 2026-12-22. Its faculty, student and auditor are suspended, and its admin passkey no longer exists.

@@ -1,7 +1,8 @@
 import { spawnSync } from "node:child_process";
 
-function run(command, args) {
-  const result = spawnSync(command, args, { stdio: "inherit", shell: true });
+/** Takes one command line, not an args array: with `shell: true` Node joins args unquoted. */
+function run(commandLine) {
+  const result = spawnSync(commandLine, { stdio: "inherit", shell: true });
   if (result.error !== undefined) {
     console.error("[build] failed to spawn:", result.error);
   }
@@ -15,7 +16,7 @@ function run(command, args) {
 // changes must stay backward-compatible with the previous frontend during
 // rollout. Locally there is no deploy key — just build.
 if (process.env.CONVEX_DEPLOY_KEY) {
-  run("convex", ["deploy", "--cmd", "next build --turbopack"]);
+  run('convex deploy --cmd "next build --turbopack"');
 } else {
-  run("next", ["build", "--turbopack"]);
+  run("next build --turbopack");
 }
