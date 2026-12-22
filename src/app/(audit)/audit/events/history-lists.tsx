@@ -206,7 +206,7 @@ function DecisionEvidence({ decision }: { decision: Decision }) {
                 <td className="py-1.5 pr-4">{signal.category}</td>
                 <td className="py-1.5 pr-4 font-mono text-xs">{signal.source}</td>
                 <td className="py-1.5 pr-4">{signal.status}</td>
-                <td className="text-muted-foreground py-1.5">{signal.detail ?? "—"}</td>
+                <td className="text-muted-foreground cell-wrap py-1.5">{signal.detail ?? "—"}</td>
               </tr>
             ))}
           </tbody>

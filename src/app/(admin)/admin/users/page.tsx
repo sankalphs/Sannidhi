@@ -114,8 +114,8 @@ export default async function AdminUsersPage() {
             <tbody className="divide-y">
               {users.map((user) => (
                 <tr key={user._id}>
-                  <td className="px-4 py-2 font-medium">{user.name}</td>
-                  <td className="text-muted-foreground px-4 py-2 font-mono text-xs">
+                  <td className="cell-wrap px-4 py-2 font-medium">{user.name}</td>
+                  <td className="text-muted-foreground cell-wrap px-4 py-2 font-mono text-xs">
                     {user.email}
                   </td>
                   <td className="px-4 py-2">{formatRole(user.role)}</td>
@@ -159,7 +159,7 @@ export default async function AdminUsersPage() {
             <tbody className="divide-y">
               {pendingInvites.map((invite) => (
                 <tr key={invite.inviteId}>
-                  <td className="px-4 py-2 font-mono text-xs">{invite.email}</td>
+                  <td className="cell-wrap px-4 py-2 font-mono text-xs">{invite.email}</td>
                   <td className="px-4 py-2">{formatRole(invite.role)}</td>
                   <td className="px-4 py-2">
                     <InviteStatusBadge status={invite.status} />

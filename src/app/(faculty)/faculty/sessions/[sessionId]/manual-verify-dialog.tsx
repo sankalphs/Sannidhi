@@ -127,6 +127,7 @@ export function ManualVerifyDialog({
             id="manual-verify-reason-input"
             ref={reasonRef}
             data-testid="manual-verify-reason"
+            maxLength={1000}
             className={textareaClasses}
             value={reason}
             onChange={(event) => setReason(event.target.value)}
