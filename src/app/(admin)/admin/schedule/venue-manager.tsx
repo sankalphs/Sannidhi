@@ -163,13 +163,7 @@ export function VenueManager({ actorToken, venues }: { actorToken: string; venue
       >
         <label className="flex flex-col gap-1 lg:col-span-2">
           <span className="text-sm font-medium">Name</span>
-          <Input
-            required
-            maxLength={80}
-            value={draft.name}
-            onChange={set("name")}
-            placeholder="Lecture Hall 1"
-          />
+          <Input required value={draft.name} onChange={set("name")} placeholder="Lecture Hall 1" />
         </label>
         <label className="flex flex-col gap-1">
           <span className="text-sm font-medium">Capacity</span>

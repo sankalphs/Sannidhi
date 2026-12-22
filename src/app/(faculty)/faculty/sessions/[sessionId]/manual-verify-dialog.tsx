@@ -10,6 +10,8 @@ import { Button } from "@/components/ui/button";
 import { describeConvexError, type ErrorTranslation } from "@/lib/client/describe-error";
 
 const MIN_REASON_LENGTH = 10;
+/** Same cap as classSessions.ts, applied after trimming so a pasted leading space never cuts a valid reason. */
+const MAX_REASON_LENGTH = 1000;
 
 const textareaClasses =
   "border-input placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-ring/50 flex min-h-24 w-full resize-y rounded-md border bg-transparent px-3 py-2 text-sm shadow-xs transition-[color,box-shadow] outline-none focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-50";
@@ -66,6 +68,10 @@ export function ManualVerifyDialog({
     event.preventDefault();
     const trimmed = reason.trim();
     if (pending || trimmed.length < MIN_REASON_LENGTH) return;
+    if (trimmed.length > MAX_REASON_LENGTH) {
+      setError(`Keep the reason under ${MAX_REASON_LENGTH} characters.`);
+      return;
+    }
     setPending(true);
     setError(null);
     try {
@@ -127,7 +133,6 @@ export function ManualVerifyDialog({
             id="manual-verify-reason-input"
             ref={reasonRef}
             data-testid="manual-verify-reason"
-            maxLength={1000}
             className={textareaClasses}
             value={reason}
             onChange={(event) => setReason(event.target.value)}
