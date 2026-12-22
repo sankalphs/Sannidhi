@@ -167,6 +167,9 @@ export const syncOfflineBatch = mutation({
       if (!isOfflineSyncOpen(session.windowEndsAt, now)) {
         throw new ConvexError("offline_sync_window_closed");
       }
+      // Closing or restarting the session by hand retired the key. Failing the
+      // batch keeps the queue on the device; a per-record verdict would drop it.
+      if (session.offlineKey === undefined) throw new ConvexError("offline_key_retired");
       sessions.set(record.sessionId, session);
     }
 

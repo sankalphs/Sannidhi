@@ -49,6 +49,11 @@ const SYNC_ERROR_TRANSLATIONS: ErrorTranslation = [
     match: "offline_sync_window_closed",
     message: "This session ended more than 7 days ago, so its offline records can no longer sync.",
   },
+  {
+    match: "offline_key_retired",
+    message:
+      "This session was closed or restarted before these records were synced, so they can no longer sync. Note the names, then remove the records.",
+  },
 ];
 
 /** Server cap on syncOfflineBatch records; the client syncs in chunks of this size. */

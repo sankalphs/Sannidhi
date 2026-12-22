@@ -50,7 +50,8 @@ export function isOfflineSyncOpen(windowEndsAt: number, now: number): boolean {
  * The key a mint hands back. An active session keeps the key it already has,
  * so a concurrent device, tab, or in-flight record never loses its bundle;
  * only a session without a key gets a fresh one. Closing or restarting the
- * session clears the key, which is where rotation happens.
+ * session by hand clears the key, which is where rotation happens; auto-close
+ * keeps it for devices that are still offline.
  */
 export function resolveMintKey(
   current: string | undefined,

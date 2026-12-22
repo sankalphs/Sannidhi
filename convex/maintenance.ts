@@ -54,9 +54,8 @@ export const expireStaleChallenges = internalMutation({
         await ctx.db.patch(session._id, {
           status: "closed",
           closedAt: now,
-          // Auto-close ends offline capture too: the bundle key dies with
-          // the window so a stale device copy can no longer append rows.
-          offlineKey: undefined,
+          // offlineKey stays: a faculty device that was offline for the whole
+          // class syncs after this, until OFFLINE_SYNC_GRACE_MS runs out.
         });
         // Auto-close has no actor; every faculty-driven transition carries one.
         await ctx.runMutation(internal.ledger.appendLedgerEvent, {
