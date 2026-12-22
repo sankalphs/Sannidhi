@@ -5,7 +5,7 @@ import { canonicalEventJson } from "@/lib/ledger/hash";
  *
  * Client contract:
  * 1. Online, before losing connectivity: call `mintOfflineBundle(actorToken,
- *    sessionId)` and store the returned `{sessionId, key}` on the device.
+ *    sessionId)` and store the returned session, key and window end on the device.
  * 2. Offline, per attested student: build an `OfflineRecord` with a fresh
  *    random `nonce` (unique per queued record, never reused) and the device
  *    clock as `capturedAt`, then `signRecord(key, record)` and persist the
@@ -23,7 +23,18 @@ import { canonicalEventJson } from "@/lib/ledger/hash";
 export type OfflineBundle = {
   sessionId: string;
   key: string;
+  /** End of the class window the key was issued for; absent on bundles stored by older versions. */
+  windowEndsAt?: number;
 };
+
+/**
+ * Whether a bundle was issued for an earlier window of its session. A restart
+ * opens a new window and retires the key, so the bundle can neither sign nor
+ * sync. Pass the session's current window end.
+ */
+export function isBundleRetired(bundle: OfflineBundle, windowEndsAt: number): boolean {
+  return bundle.windowEndsAt !== undefined && bundle.windowEndsAt !== windowEndsAt;
+}
 
 export type OfflineRecord = {
   sessionId: string;

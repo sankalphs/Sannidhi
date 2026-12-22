@@ -23,6 +23,7 @@ Snapshot: 2026-12-22. Production readiness (PR #38), demo mode (PR #39), round 2
 ## Known gaps
 
 - **Analytics size limit.** Analytics and report queries read raw history in one Convex transaction, which allows 32,000 document reads. By calculation, the student trajectory table fails at about 55 students with a full term (6 courses, 48 classes each), and the monthly report and the anomaly panel at a few hundred students. They need stored totals per student and section. The daily alert scan is paged and does not have this limit.
+- **Late records and absence streaks.** Alerts and the trajectory table order an attendance record by the time the server received it, not by its class. An offline record or a correction that arrives after later absences counts as the newest one, so it can hide a streak until the next absence.
 - A session that faculty pause and never close stays paused, so it never counts absences and is not listed under past sessions.
 - The attendance hash chain covers who, which session, state and order. It does not cover the capture time, the note or the decision evidence, so a change to those by someone with database access is not detected. Adding them needs a versioned hash input.
 - No error monitoring or uptime alert is connected. Failures show only in the Vercel and Convex logs.

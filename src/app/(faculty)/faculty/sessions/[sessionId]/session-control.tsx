@@ -125,6 +125,7 @@ export function SessionControl({
             actorToken={actorToken}
             sessionId={sessionId}
             sessionStatus={session.status}
+            windowEndsAt={session.windowEndsAt}
             sectionId={session.sectionId}
             rows={snapshot.rows}
           />
