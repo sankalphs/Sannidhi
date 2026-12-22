@@ -106,7 +106,6 @@ export async function institutionRows(
       .withIndex("by_session_issued", (q) => q.eq("sessionId", session._id))
       .collect(),
   );
-  const userIds = new Set(users.map((user) => user._id));
 
   return {
     session_challenge_redemptions: ids(
@@ -194,17 +193,19 @@ export async function institutionRows(
           .collect(),
       ),
     ),
-    // Neither table has an index for this, and both stay small: they hold
-    // short-lived rows only.
     auth_challenges: ids(
-      (await ctx.db.query("auth_challenges").collect()).filter(
-        (row) => row.userId !== undefined && userIds.has(row.userId),
+      await each(users, (user) =>
+        ctx.db
+          .query("auth_challenges")
+          .withIndex("by_user", (q) => q.eq("userId", user._id))
+          .collect(),
       ),
     ),
     password_login_attempts: ids(
-      (await ctx.db.query("password_login_attempts").collect()).filter(
-        (row) => row.institutionId === institutionId,
-      ),
+      await ctx.db
+        .query("password_login_attempts")
+        .withIndex("by_institution", (q) => q.eq("institutionId", institutionId))
+        .collect(),
     ),
     invites: ids(invites),
     users: ids(users),

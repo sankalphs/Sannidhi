@@ -178,7 +178,11 @@ describe("setup.deleteInstitution", () => {
     const both = await snapshot(t);
 
     const dryRun = await t.mutation(internal.setup.deleteInstitution, { institutionCode: "QA-1" });
-    expect(dryRun).toMatchObject({ found: true, deleted: false });
+    expect(dryRun).toMatchObject({
+      found: true,
+      deleted: false,
+      institutionId: doomed.institutionId,
+    });
     expect(await snapshot(t)).toEqual(both);
     for (const table of Object.keys(both)) {
       const own = both[table].length - before[table].length;
@@ -187,24 +191,28 @@ describe("setup.deleteInstitution", () => {
 
     const result = await t.mutation(internal.setup.deleteInstitution, {
       institutionCode: "QA-1",
-      confirm: "QA-1",
+      confirm: doomed.institutionId,
     });
-    expect(result).toEqual({ found: true, deleted: true, rows: dryRun.rows });
+    expect(result).toEqual({ ...dryRun, deleted: true });
     expect(await snapshot(t)).toEqual(before);
 
     expect(
       await t.mutation(internal.setup.deleteInstitution, {
         institutionCode: "QA-1",
-        confirm: "QA-1",
+        confirm: doomed.institutionId,
       }),
     ).toEqual({ found: false, deleted: false, rows: {} });
   });
 
-  it("refuses a confirm that names another institution", async () => {
+  it("refuses to delete an institution that reused the code after the dry run", async () => {
     const t = createBackend();
-    await seedCampus(t, "KEEP");
+    const original = await seedCampus(t, "QA-1");
+    const confirm = original.institutionId;
+    await t.mutation(internal.setup.deleteInstitution, { institutionCode: "QA-1", confirm });
+    const replacement = await seedCampus(t, "QA-1");
     await expect(
-      t.mutation(internal.setup.deleteInstitution, { institutionCode: "KEEP", confirm: "QA-1" }),
-    ).rejects.toThrow("confirm must repeat");
+      t.mutation(internal.setup.deleteInstitution, { institutionCode: "QA-1", confirm }),
+    ).rejects.toThrow("confirm must be");
+    expect(await t.run((ctx) => ctx.db.get(replacement.institutionId))).not.toBeNull();
   });
 });

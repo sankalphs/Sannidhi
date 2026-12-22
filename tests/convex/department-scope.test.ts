@@ -16,11 +16,16 @@ beforeEach(async () => {
   authorityToken = await tokenFor(campus.authority, "department_authority");
 });
 
-function assign(departmentIds: Id<"departments">[], userId = campus.authority) {
+function assign(
+  departmentIds: Id<"departments">[],
+  userId = campus.authority,
+  previousDepartmentIds: Id<"departments">[] = [],
+) {
   return t.mutation(api.users.setUserDepartments, {
     actorToken: adminToken,
     userId,
     departmentIds,
+    previousDepartmentIds,
   });
 }
 
@@ -180,8 +185,19 @@ describe("setUserDepartments", () => {
         actorToken: authorityToken,
         userId: campus.authority,
         departmentIds: [campus.cs.departmentId],
+        previousDepartmentIds: [],
       }),
     ).rejects.toThrow("unauthorized");
+  });
+
+  it("refuses a save based on a list that has changed since", async () => {
+    await assign([campus.cs.departmentId]);
+    await assign([], campus.authority, [campus.cs.departmentId]);
+    await expect(
+      assign([campus.cs.departmentId, campus.math.departmentId], campus.authority, [
+        campus.cs.departmentId,
+      ]),
+    ).rejects.toThrow("someone else changed");
   });
 
   it("names the assigned departments for the authority", async () => {

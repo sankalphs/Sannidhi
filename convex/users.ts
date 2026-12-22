@@ -166,17 +166,27 @@ export const setUserRole = mutation({
 /**
  * Sets which departments a department authority oversees; analytics, reports
  * and the review inbox show them only those. Admin-only, same institution.
+ * `previousDepartmentIds` is what the admin saw: a save based on an older list
+ * is refused, so it cannot restore access that someone else took away.
  */
 export const setUserDepartments = mutation({
   args: {
     actorToken: v.string(),
     userId: v.id("users"),
     departmentIds: v.array(v.id("departments")),
+    previousDepartmentIds: v.array(v.id("departments")),
   },
   handler: async (ctx, args) => {
     const { admin, target } = await requireAdminAndTarget(ctx, args.actorToken, args.userId);
     if (target.role !== "department_authority") {
       throw new ConvexError("only a department authority can be assigned to departments");
+    }
+    const seen = new Set(args.previousDepartmentIds);
+    const current = target.departmentIds ?? [];
+    if (current.length !== seen.size || current.some((id) => !seen.has(id))) {
+      throw new ConvexError(
+        "someone else changed these departments — reload the page and try again",
+      );
     }
     const departmentIds = [...new Set(args.departmentIds)];
     for (const departmentId of departmentIds) {
