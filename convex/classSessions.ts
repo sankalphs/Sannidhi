@@ -212,6 +212,43 @@ export const listMySchedule = query({
   },
 });
 
+const PAST_SESSIONS_PAGE_SIZE = 25;
+
+/** The faculty member's closed sessions, newest first. Pass `nextCursor` back for older ones. */
+export const listMyPastSessions = query({
+  args: { actorToken: v.string(), cursor: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const caller = await requireActorUser(ctx, args.actorToken);
+    requireFaculty(caller);
+    const result = await ctx.db
+      .query("class_sessions")
+      .withIndex("by_faculty_status", (q) => q.eq("facultyId", caller._id).eq("status", "closed"))
+      .order("desc")
+      .paginate({ cursor: args.cursor ?? null, numItems: PAST_SESSIONS_PAGE_SIZE });
+
+    const rows = await Promise.all(
+      result.page.map(async (session) => {
+        const [course, section, venue] = await Promise.all([
+          ctx.db.get(session.courseId),
+          ctx.db.get(session.sectionId),
+          ctx.db.get(session.venueId),
+        ]);
+        return {
+          sessionId: session._id,
+          courseCode: course?.code ?? "",
+          courseTitle: course?.title ?? "",
+          sectionName: section?.name ?? "",
+          venueName: venue?.name ?? "",
+          kind: session.kind,
+          startedAt: session.startedAt,
+          closedAt: session.closedAt ?? null,
+        };
+      }),
+    );
+    return { rows, nextCursor: result.isDone ? null : result.continueCursor };
+  },
+});
+
 export const startFromSlot = mutation({
   args: {
     actorToken: v.string(),

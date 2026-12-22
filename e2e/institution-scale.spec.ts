@@ -283,7 +283,17 @@ test("roster sync previews and applies the sample dataset idempotently", async (
   await expect(panel.getByText(/already enrolled/)).toBeVisible();
 
   await adminPage.goto("/admin/users");
-  await expect(adminPage.getByText("Kabir Rao").first()).toBeVisible({ timeout: 30_000 });
+  const search = adminPage.getByRole("search", { name: "Directory" });
+  await search.getByLabel("Search").fill("kabir rao");
+  await search.getByLabel("Role").selectOption("student");
+  await search.getByRole("button", { name: "Search" }).click();
+  await expect(adminPage).toHaveURL(/q=kabir\+rao&role=student/);
+  await expect(adminPage.getByRole("row", { name: /Kabir Rao/ }).first()).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(adminPage.getByRole("row", { name: /Vikram Desai/ })).toHaveCount(0);
+  await search.getByRole("link", { name: "Clear" }).click();
+  await expect(adminPage).toHaveURL(/\/admin\/users$/);
 });
 
 test("an admin assigns a department and the authority sees only that scope", async () => {
@@ -298,8 +308,13 @@ test("an admin assigns a department and the authority sees only that scope", asy
   );
   await expect(authorityPage.getByTestId("stat-sections")).toContainText("0");
 
-  await adminPage.goto("/admin/users");
+  await adminPage.goto("/admin/users?q=vikram");
   const row = adminPage.getByRole("row", { name: /Vikram Desai/ });
+  await pollClick(
+    row.getByRole("button", { name: "Passkeys for Vikram Desai" }),
+    row.getByText("No passkeys."),
+  );
+  await row.getByRole("button", { name: "Close" }).click();
   await pollClick(
     row.getByRole("button", { name: "Departments for Vikram Desai" }),
     row.getByRole("button", { name: "Save" }),

@@ -4,6 +4,12 @@ import Link from "next/link";
 import { PageHeader } from "@/components/shell/page-header";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
+import {
+  DEFAULT_ATTENDANCE_THRESHOLD_PERCENT,
+  projectionSentence,
+  summarizeAttendance,
+} from "@/lib/attendance/projection";
+import { getConvexClient } from "@/lib/convex/server-client";
 import { loadEnrollmentGate } from "@/lib/enrollment/load";
 import type { EnrollmentGateResult } from "@/lib/enrollment/gate";
 import { isPasskeyRecommended } from "@/lib/enrollment/gate";
@@ -11,6 +17,7 @@ import { ENROLLMENT_STEPS, missingStepCopy } from "@/lib/enrollment/ui";
 import { mintActorToken } from "@/lib/auth/actor-token";
 import { getActiveSession } from "@/lib/auth/server";
 
+import { api } from "../../../../convex/_generated/api";
 import { PendingChallengeBanner } from "./check-in/step-up-challenge";
 
 export const dynamic = "force-dynamic";
@@ -96,6 +103,35 @@ function PasskeyRecommendation() {
   );
 }
 
+/** Overall attendance so far. Renders nothing before the first counted class, or when it cannot load. */
+async function AttendanceSummaryCard({ actorToken }: { actorToken: string }) {
+  let rows;
+  try {
+    rows = await getConvexClient().query(api.history.studentHistory, { actorToken });
+  } catch (cause) {
+    console.error("[student-overview] history query failed", cause);
+    return null;
+  }
+  const summary = summarizeAttendance(rows);
+  if (summary.totalHeld === 0) return null;
+  return (
+    <section
+      aria-label="Overall attendance"
+      data-testid="attendance-summary"
+      className="border-border bg-card flex flex-wrap items-center justify-between gap-4 rounded-xl border p-5"
+    >
+      <div>
+        <p className="text-4xl font-semibold tracking-tight tabular-nums">{summary.percentage}%</p>
+        <p className="text-muted-foreground text-sm">
+          {summary.verifiedCount} of {summary.totalHeld} classes attended ·{" "}
+          {DEFAULT_ATTENDANCE_THRESHOLD_PERCENT}% required
+        </p>
+      </div>
+      <p className="max-w-sm text-sm font-medium">{projectionSentence(summary)}</p>
+    </section>
+  );
+}
+
 export default async function StudentPage() {
   const [gate, actorToken] = await Promise.all([loadEnrollmentGate(), loadActorToken()]);
   return (
@@ -108,6 +144,9 @@ export default async function StudentPage() {
       {actorToken !== null ? <PendingChallengeBanner actorToken={actorToken} /> : null}
       {gate.locked ? <EnrollmentChecklist completedSteps={gate.completedSteps} /> : null}
       {isPasskeyRecommended(gate) ? <PasskeyRecommendation /> : null}
+      {actorToken !== null && !gate.locked ? (
+        <AttendanceSummaryCard actorToken={actorToken} />
+      ) : null}
       <div className="grid gap-4 md:grid-cols-2">
         <section className="border-border bg-card flex flex-col gap-2 rounded-xl border p-5">
           <h2 className="flex items-center gap-2 text-lg font-semibold">

@@ -20,7 +20,7 @@ import {
 } from "../src/lib/attendance/projection";
 import { requireAnalyticsAuthority } from "./lib/actor";
 import { studentTrajectoryRecords } from "./lib/analytics_projection";
-import { inScope, resolveAnalyticsScope } from "./lib/departmentScope";
+import { inScope, resolveAnalyticsScope, scopeDepartments } from "./lib/departmentScope";
 import type { Doc, Id } from "./_generated/dataModel";
 import { query } from "./_generated/server";
 
@@ -311,6 +311,8 @@ export type ReportRowsResult = {
   label: string;
   startMs: number;
   endMs: number;
+  /** Codes of the departments the report is limited to; null when it covers the institution. */
+  departments: string[] | null;
   rows: ReportRow[];
   summary: {
     total: number;
@@ -464,6 +466,8 @@ export const reportRows = query({
       label: window.label,
       startMs: window.startMs,
       endMs: window.endMs,
+      departments:
+        (await scopeDepartments(ctx, caller))?.map((department) => department.code) ?? null,
       rows,
       summary,
     };

@@ -16,6 +16,28 @@ function findObject(text: string, id: number): string {
 }
 
 describe("renderReportPdf", () => {
+  it("puts the appendix table on its own page with its own column widths", () => {
+    const text = decode(
+      renderReportPdf({
+        title: "Report",
+        subtitle: "Subtitle",
+        columns: ["A"],
+        rows: [["a"]],
+        appendix: {
+          title: "Totals",
+          columns: ["Email", "Count"],
+          widths: [3, 1],
+          rows: [["a.long.student.address@college.test", "12"]],
+        },
+      }),
+    );
+    expect(text).toContain("/Count 2 ");
+    expect(text).toContain("(Totals) Tj");
+    expect(text).toContain("(a.long.student.address@college.test) Tj");
+    // The second column starts after three quarters of the 532pt usable width.
+    expect(text).toMatch(/ 439 \d+ Td \(12\) Tj/);
+  });
+
   it("starts with the PDF header and ends with the EOF marker", () => {
     const bytes = renderReportPdf({
       title: "Report",

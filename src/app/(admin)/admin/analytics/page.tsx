@@ -1,6 +1,6 @@
 import { api } from "../../../../../convex/_generated/api";
 import type { FunctionReturnType } from "convex/server";
-import { LineChart, ShieldAlert, Users } from "lucide-react";
+import { LineChart, Users } from "lucide-react";
 
 import { EmptyState } from "@/components/shell/empty-state";
 import { PageHeader } from "@/components/shell/page-header";
@@ -10,6 +10,7 @@ import { mintActorToken } from "@/lib/auth/actor-token";
 import { getActiveSession } from "@/lib/auth/server";
 import { getConvexClient } from "@/lib/convex/server-client";
 
+import { OverviewStats } from "../overview-stats";
 import { ScopeNotice } from "../scope-notice";
 
 export const dynamic = "force-dynamic";
@@ -37,17 +38,6 @@ function TrendCell({ trend }: { trend: TrajectoryRow["trend"] }) {
     return <span className="text-verdict-flag">Declining</span>;
   }
   return <span className="text-muted-foreground">Steady</span>;
-}
-
-function StatCard({ label, value, testId }: { label: string; value: number; testId: string }) {
-  return (
-    <div className="bg-card rounded-xl border p-5">
-      <p className="text-muted-foreground text-sm">{label}</p>
-      <p className="font-mono text-2xl font-semibold tabular-nums" data-testid={testId}>
-        {value}
-      </p>
-    </div>
-  );
 }
 
 function TrajectoriesTable({ rows }: { rows: TrajectoryRow[] }) {
@@ -277,23 +267,7 @@ export default async function AdminAnalyticsPage() {
       </p>
       <ScopeNotice client={client} actorToken={actorToken} role={session.role} />
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard label="Students" value={overview.students} testId="stat-students" />
-        <StatCard label="Sections" value={overview.sections} testId="stat-sections" />
-        <StatCard label="Sessions held" value={overview.sessionsHeld} testId="stat-sessions" />
-        <div className="bg-card rounded-xl border p-5">
-          <p className="text-sm">
-            Open alerts
-            {overview.openAlerts > 0 ? <ShieldAlert className="ml-1 inline size-3.5" /> : null}
-          </p>
-          <p
-            className={`font-mono text-2xl font-semibold tabular-nums ${overview.openAlerts > 0 ? "text-verdict-flag" : ""}`}
-            data-testid="stat-open-alerts"
-          >
-            {overview.openAlerts}
-          </p>
-        </div>
-      </div>
+      <OverviewStats overview={overview} />
 
       <section className="flex flex-col gap-3">
         <h2 className="text-lg font-semibold">Attendance trajectories</h2>

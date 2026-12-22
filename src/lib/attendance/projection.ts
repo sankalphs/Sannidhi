@@ -99,3 +99,12 @@ export function summarizeAttendance(
     canMiss,
   };
 }
+
+/** What the student can still miss, or must attend, for the default threshold the summary used. */
+export function projectionSentence(summary: AttendanceSummary): string {
+  if (summary.totalHeld === 0) return "No counted classes yet.";
+  const classes = (count: number) => `${count} ${count === 1 ? "class" : "classes"}`;
+  return summary.mustAttend === 0
+    ? `You can miss up to ${classes(summary.canMiss)}.`
+    : `Attend the next ${classes(summary.mustAttend)} to reach ${DEFAULT_ATTENDANCE_THRESHOLD_PERCENT}%.`;
+}

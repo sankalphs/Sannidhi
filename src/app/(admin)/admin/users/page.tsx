@@ -13,11 +13,13 @@ import { formatInstitutionDate } from "@/lib/format/datetime";
 
 import { CopyLinkButton } from "./copy-link-button";
 import { DepartmentPicker } from "./department-picker";
+import { DirectoryFilters, DirectoryPager, parseDirectoryFilter } from "./directory-filters";
 import { ImportPanel } from "./import-panel";
+import { PasskeyManager } from "./passkey-manager";
 import { RevokeButton } from "./revoke-button";
 import { UserActions } from "./user-actions";
 
-type UserRow = FunctionReturnType<typeof api.users.listUsers>[number];
+type UserRow = FunctionReturnType<typeof api.users.searchDirectory>["rows"][number];
 
 type InviteRow = FunctionReturnType<typeof api.invites.listInvites>[number];
 
@@ -50,7 +52,11 @@ function InviteStatusBadge({ status }: { status: InviteRow["status"] }) {
   return <Badge variant="destructive">revoked</Badge>;
 }
 
-export default async function AdminUsersPage() {
+export default async function AdminUsersPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const session = await getActiveSession();
   if (session === null || session.role !== "admin") {
     return (
@@ -83,8 +89,15 @@ export default async function AdminUsersPage() {
     );
   }
 
-  const [users, invites, departments] = await Promise.all([
-    client.query(api.users.listUsers, { actorToken }),
+  const filter = parseDirectoryFilter(await searchParams);
+  const [directory, invites, departments] = await Promise.all([
+    client.query(api.users.searchDirectory, {
+      actorToken,
+      search: filter.q,
+      role: filter.role,
+      status: filter.status,
+      page: filter.page,
+    }),
     client.query(api.invites.listInvites, { actorToken }),
     client.query(api.departments.listDepartments, { actorToken }),
   ]);
@@ -101,7 +114,15 @@ export default async function AdminUsersPage() {
       />
 
       <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">Directory ({users.length})</h2>
+        <h2 className="text-lg font-semibold">Directory ({directory.totalCount})</h2>
+        <DirectoryFilters filter={filter} />
+        {directory.matchCount !== directory.totalCount ? (
+          <p className="text-muted-foreground text-sm" role="status">
+            {directory.matchCount === 0
+              ? "Nobody matches this search."
+              : `${directory.matchCount} of ${directory.totalCount} people match.`}
+          </p>
+        ) : null}
         <div className="overflow-x-auto rounded-xl border">
           <table className="w-full text-sm">
             <thead className="bg-muted/50 text-muted-foreground text-left text-xs tracking-wide uppercase">
@@ -114,7 +135,7 @@ export default async function AdminUsersPage() {
               </tr>
             </thead>
             <tbody className="divide-y">
-              {users.map((user) => (
+              {directory.rows.map((user) => (
                 <tr key={user._id}>
                   <td className="cell-wrap px-4 py-2 font-medium">{user.name}</td>
                   <td className="text-muted-foreground cell-wrap px-4 py-2 font-mono text-xs">
@@ -137,6 +158,9 @@ export default async function AdminUsersPage() {
                           assigned={user.departmentIds ?? []}
                         />
                       ) : null}
+                      {user._id !== session.userId && user.status !== "invited" ? (
+                        <PasskeyManager userId={user._id} name={user.name} />
+                      ) : null}
                       <UserActions
                         userId={user._id}
                         name={user.name}
@@ -151,6 +175,7 @@ export default async function AdminUsersPage() {
             </tbody>
           </table>
         </div>
+        <DirectoryPager filter={filter} page={directory.page} pageCount={directory.pageCount} />
       </section>
 
       <section className="flex flex-col gap-3">
@@ -194,9 +219,7 @@ export default async function AdminUsersPage() {
         <h2 className="text-lg font-semibold">Invite people</h2>
         <ImportPanel
           institutionId={institution._id}
-          existingEmails={users
-            .filter((user) => user.status !== "invited")
-            .map((user) => user.email)}
+          existingEmails={directory.activatedEmails}
           appUrl={appUrl}
         />
       </section>

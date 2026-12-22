@@ -5,6 +5,7 @@ import { internal } from "./_generated/api";
 import { CODE_MAX_LENGTH, NAME_MAX_LENGTH } from "../src/lib/catalog-limits";
 import { mutation, query } from "./_generated/server";
 import { assertSameInstitution, requireAdminUser, requireAnalyticsAuthority } from "./lib/actor";
+import { scopeDepartments } from "./lib/departmentScope";
 
 export type DepartmentRow = {
   id: Id<"departments">;
@@ -96,11 +97,8 @@ export const listMyDepartments = query({
   args: { actorToken: v.string() },
   handler: async (ctx, args): Promise<Pick<DepartmentRow, "id" | "code" | "name">[]> => {
     const caller = await requireAnalyticsAuthority(ctx, args.actorToken);
-    const rows = await Promise.all((caller.departmentIds ?? []).map((id) => ctx.db.get(id)));
-    return rows
-      .filter((row) => row !== null)
-      .map((row) => ({ id: row._id, code: row.code, name: row.name }))
-      .sort((a, b) => a.code.localeCompare(b.code));
+    const rows = (await scopeDepartments(ctx, caller)) ?? [];
+    return rows.map((row) => ({ id: row._id, code: row.code, name: row.name }));
   },
 });
 

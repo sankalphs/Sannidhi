@@ -6,6 +6,7 @@ import { LockedEmptyState } from "@/components/shell/locked-empty-state";
 import { PageHeader } from "@/components/shell/page-header";
 import {
   DEFAULT_ATTENDANCE_THRESHOLD_PERCENT,
+  projectionSentence,
   summarizeAttendance,
   type AttendanceRecordState,
 } from "@/lib/attendance/projection";
@@ -152,11 +153,6 @@ export default async function StudentHistoryPage() {
     state: row.state,
   }));
 
-  const projectionSentence =
-    overall.percentage >= thresholdPercent
-      ? `You can miss up to ${overall.canMiss} ${overall.canMiss === 1 ? "class" : "classes"}.`
-      : `Attend the next ${overall.mustAttend} ${overall.mustAttend === 1 ? "class" : "classes"} to stay above ${thresholdPercent}%.`;
-
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
@@ -173,7 +169,7 @@ export default async function StudentHistoryPage() {
             verified across {overall.totalHeld} counted classes · {thresholdPercent}% required
           </p>
         </div>
-        <p className="max-w-sm text-sm font-medium">{projectionSentence}</p>
+        <p className="max-w-sm text-sm font-medium">{projectionSentence(overall)}</p>
       </section>
       <HistoryViews
         records={calendarRecords}

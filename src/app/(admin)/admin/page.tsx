@@ -12,9 +12,15 @@ import {
 import Link from "next/link";
 
 import { PageHeader } from "@/components/shell/page-header";
+import { mintActorToken } from "@/lib/auth/actor-token";
 import { evaluateAccess } from "@/lib/auth/guard";
-import { canReviewAccessRequests, getSessionRole } from "@/lib/auth/server";
+import { canReviewAccessRequests, getActiveSession, getSessionRole } from "@/lib/auth/server";
 import type { Role } from "@/lib/auth/session";
+import { getConvexClient } from "@/lib/convex/server-client";
+
+import { api } from "../../../../convex/_generated/api";
+import { OverviewStats } from "./overview-stats";
+import { ScopeNotice } from "./scope-notice";
 
 type DirectoryCard = {
   icon: typeof Users;
@@ -95,6 +101,31 @@ function canVisit(role: Role, pathname: string): boolean {
   return evaluateAccess(pathname, role).status === "allow";
 }
 
+/** The numbers are a summary: when they cannot load, the page still shows its links. */
+async function AtAGlance() {
+  try {
+    const session = await getActiveSession();
+    if (session === null) return null;
+    const client = getConvexClient();
+    const actorToken = await mintActorToken({
+      userId: session.userId,
+      role: session.role,
+      ...(session.sid !== undefined ? { sid: session.sid } : {}),
+    });
+    const overview = await client.query(api.analytics.overview, { actorToken });
+    return (
+      <section className="flex flex-col gap-3">
+        <h2 className="text-lg font-semibold">At a glance</h2>
+        <ScopeNotice client={client} actorToken={actorToken} role={session.role} />
+        <OverviewStats overview={overview} />
+      </section>
+    );
+  } catch (cause) {
+    console.error("[admin-overview] stats query failed", cause);
+    return null;
+  }
+}
+
 export default async function AdminPage() {
   const role = await getSessionRole("admin");
   const showRequests = role === "admin" && (await canReviewAccessRequests());
@@ -113,6 +144,8 @@ export default async function AdminPage() {
             : "Academics, schedules, and reports for the departments you oversee."
         }
       />
+
+      <AtAGlance />
 
       <section className="flex flex-col gap-3">
         <h2 className="text-lg font-semibold">Manage</h2>
